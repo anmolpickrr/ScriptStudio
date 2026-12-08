@@ -274,6 +274,7 @@ dd .playnote { margin-top: 6px; display: inline-flex; }
 @property --ny { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --nr { syntax: "<length>"; inherits: true; initial-value: 0px; }
 :root.desk-mode { --rail: 84px; --gap: 16px; --notch-x: -4px; }
+:root.desk-mode.desk-rail-full { --rail: 236px; }
 .app.desk main.content { width: min(1320px, calc(100% - 32px)); margin: 0 auto; padding: 6px 0 120px; }
 .dhead { display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 40; padding: 14px 16px 18px;
   background: linear-gradient(var(--bg) 70%, color-mix(in srgb, var(--bg) 0%, transparent)); }
@@ -284,7 +285,7 @@ dd .playnote { margin-top: 6px; display: inline-flex; }
 @media (min-width: 1081px) {
   .app.desk.has-side .dhead { display: none; }
   .drail { display: flex; flex-direction: column; align-items: center; position: fixed; z-index: 41; top: var(--gap); bottom: var(--gap); left: var(--gap); width: var(--rail);
-    padding: 18px 0 14px; --nr: 0px; transition: --ny .5s var(--ease), --nr .35s var(--ease); }
+    padding: 18px 0 14px; --nr: 0px; transition: --ny .5s var(--ease), --nr .35s var(--ease), width .38s var(--ease); }
   .drail.has-notch { --nr: 33px; }
   .drail.no-anim { transition: none; }
   /* the rail's surface is its own layer, so the notch can be cut out of it without cutting the links */
@@ -293,7 +294,7 @@ dd .playnote { margin-top: 6px; display: inline-flex; }
     -webkit-mask: radial-gradient(circle var(--nr) at calc(100% + var(--notch-x)) var(--ny), transparent calc(100% - .5px), #000 100%);
     mask: radial-gradient(circle var(--nr) at calc(100% + var(--notch-x)) var(--ny), transparent calc(100% - .5px), #000 100%); }
   .drail::after { content: ""; position: absolute; inset: 10px 0 -10px; z-index: -2; border-radius: 30px; background: rgb(30 40 70 / .16); filter: blur(22px); pointer-events: none; }
-  .dtop, .app.desk.has-side main.content { margin-left: calc(var(--rail) + var(--gap) * 2 + 14px); margin-right: var(--gap); }
+  .dtop, .app.desk.has-side main.content { margin-left: calc(var(--rail) + var(--gap) * 2 + 14px); margin-right: var(--gap); transition: margin-left .38s var(--ease); }
   .dtop { display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 40; padding: var(--gap) 8px 14px; }
   .dtop::before { content: ""; position: absolute; inset: 0 -16px -10px; z-index: -1; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); pointer-events: none; }
   .app.desk.has-side main.content { width: auto; max-width: none; padding: 8px 8px 64px; }
@@ -333,7 +334,35 @@ dd .playnote { margin-top: 6px; display: inline-flex; }
 .drail-tip small { font-weight: 500; opacity: .7; font-size: 11.5px; margin-top: 2px; }
 .drail-item.active .drail-tip, .drail-new.active .drail-tip { left: calc(100% + 10px); }
 :is(.drail-item, .drail-new):is(:hover, :focus-visible) .drail-tip { opacity: 1; transform: translate(0, -50%); }
-.drail-foot { padding-top: 12px; border-top: 1px solid var(--line); }
+.drail-foot { display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.drail-toggle { border: 0; background: transparent; cursor: pointer; font: inherit; }
+.drail-toggle .drail-ic { transform: rotate(180deg); transition: transform .38s var(--ease); }
+.drail-toggle .drail-ic svg { width: 18px; height: 18px; }
+.drail-l, .drail-label { display: none; }
+.drail-new .drail-ic svg { width: 20px; height: 20px; }
+
+/* expanded: names beside the icons; the active icon still moves into the notch and its name takes the icon's place */
+.drail.full { align-items: stretch; }
+.drail.full .drail-logo { width: auto; justify-content: start; padding-left: 22px; }
+.drail.full :is(.drail-nav, .drail-group, .drail-foot) { align-items: stretch; }
+.drail.full .drail-group + .drail-group, .drail.full .drail-foot { margin: 0 14px; }
+.drail.full .drail-group + .drail-group { padding-top: 8px; }
+.drail.full .drail-nav, .drail.full .drail-foot > * { padding: 0; }
+.drail.full :is(.drail-item, .drail-new) { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: auto; height: 44px; margin: 0 12px; padding: 0 10px; border-radius: 14px; }
+.drail.full .drail-foot :is(.drail-item) { margin: 0 -2px; }
+.drail.full .drail-group + .drail-group .drail-item { margin: 0 -2px; }
+.drail.full .drail-ic { width: 28px; height: 28px; flex: none; }
+.drail.full .drail-l { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; text-align: left; transition: transform .5s var(--ease); }
+.drail.full .drail-label { display: block; padding: 2px 12px 4px 22px; font-size: 11.5px; font-weight: 600; color: var(--text-3); white-space: nowrap; }
+.drail.full .drail-tip { display: none; }
+.drail.full .drail-new { margin-bottom: 18px; font-weight: 600; font-size: 13.5px; }
+.drail.full .drail-badge { position: static; margin-left: auto; box-shadow: none; flex: none; }
+.drail.full :is(.drail-item, .drail-new).active { transform: none; color: var(--accent) !important; background: transparent; }
+:root.desk-mode[data-theme="dark"] .drail.full :is(.drail-item, .drail-new).active { color: var(--violet-2) !important; }
+.drail.full :is(.drail-item, .drail-new).active .drail-ic { color: #fff; transform: translateX(calc(var(--rail) + var(--notch-x) - 36px)); transition: transform .5s var(--ease); }
+.drail.full :is(.drail-item, .drail-new).active .drail-l { transform: translateX(-40px); font-weight: 600; }
+.drail.full .drail-item.active .drail-badge { display: none; }
+.drail.full .drail-toggle .drail-ic { transform: none; }
 /* header: search on the left, one grouped pill of tools on the right */
 .dtop-search { flex: 0 1 440px; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 8px 0 16px; border-radius: 16px; background: var(--glass-bg); border: 1px solid var(--glass-line);
   backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: var(--glass-shadow);
@@ -719,3 +748,4 @@ dd .playnote { margin-top: 6px; display: inline-flex; }
 .ddp-today { height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: 600 13px var(--font); cursor: pointer; transition: background .18s, color .18s; }
 .ddp-today:hover { background: var(--accent); color: #fff; }
 :root.desk-mode[data-theme="dark"] .ddp-today { color: var(--violet); } :root.desk-mode[data-theme="dark"] .ddp-today:hover { color: #fff; }
+.drail.full .drail-group + .drail-group .drail-label { padding-left: 8px; }

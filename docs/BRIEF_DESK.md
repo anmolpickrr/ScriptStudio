@@ -38,7 +38,8 @@ Brief Desk has its own look. It is linked to the FASTRR family only by the two-b
 - **Type:** headings use Bricolage Grotesque (shared with ScriptStudio); text uses Figtree.
 - **Layout on desktop:** a slim icon rail (logo, New brief, pages, and **Write Script**, which opens ScriptStudio's
   new-script page; ScriptStudio then shows a **Brief Desk** button to come back). The active page's icon sits in a
-  round notch cut into the rail's edge; names show as tooltips. The header holds a search across all orders (press
+  round notch cut into the rail's edge; names show as tooltips. The button at the foot expands the rail to show
+  names beside the icons (and collapses it again); the choice is remembered. The header holds a search across all orders (press
   `/` to focus it) and the account menu.
 - **Orders:** a big two-line greeting with live stats above it (today's date, open orders, due this week). Below it
   are tiles, each with a visual area on top and a label strip with a round action button: Up next as the large

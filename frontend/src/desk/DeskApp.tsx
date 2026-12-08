@@ -108,6 +108,13 @@ function Shell() {
     const tabRef = useRef<HTMLElement>(null);
   // the rail is icons only; the active icon sits in a round notch cut into the rail's edge, which slides between links
   const asideRef = useRef<HTMLElement>(null);
+  // the rail can also be expanded to show names; the choice is remembered
+  const [full, setFullState] = useState(() => localStorage.getItem("desk:rail") === "full");
+  const setFull = (v: boolean) => { setFullState(v); localStorage.setItem("desk:rail", v ? "full" : "mini"); };
+  useEffect(() => {
+    document.documentElement.classList.toggle("desk-rail-full", side && full);
+    return () => document.documentElement.classList.remove("desk-rail-full");
+  }, [side, full]);
   const [notch, setNotch] = useState<{ y: number; on: boolean; first: boolean }>({ y: 0, on: false, first: true });
   useLayoutEffect(() => {
     const a = asideRef.current;
@@ -121,7 +128,7 @@ function Shell() {
     place();
     const ro = new ResizeObserver(place); ro.observe(a);
     return () => ro.disconnect();
-  }, [loc.pathname, side]);
+  }, [loc.pathname, side, full]);
   useEffect(() => { if (notch.first && notch.on) { const t = setTimeout(() => setNotch((n) => ({ ...n, first: false })), 50); return () => clearTimeout(t); } }, [notch]);
   const tabInd = useIndicator(tabRef, "a.active", [loc.pathname]);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -156,18 +163,20 @@ function Shell() {
   return (
     <div className={`app shell desk ${side ? "has-side" : ""} `}>
       {side && (
-        <aside ref={asideRef} className={`drail ${notch.on ? "has-notch" : ""} ${notch.first ? "no-anim" : ""}`} aria-label="Brief Desk"
+        <aside ref={asideRef} className={`drail ${full ? "full" : ""} ${notch.on ? "has-notch" : ""} ${notch.first ? "no-anim" : ""}`} aria-label="Brief Desk"
           style={{ "--ny": `${notch.y}px` } as CSSProperties}>
           <span className="drail-notch" aria-hidden />
           <NavLink className="drail-logo" to="/desk" end aria-label="Brief Desk home"><Mark className="drail-mark" /></NavLink>
-          {newBrief && <NavLink to="/desk/briefs/new" className="drail-new" aria-label="New brief"><Icon.plus /><span className="drail-tip">New brief</span></NavLink>}
+          {newBrief && <NavLink to="/desk/briefs/new" className="drail-new"><span className="drail-ic"><Icon.plus /></span><span className="drail-l">New brief</span><span className="drail-tip" aria-hidden>New brief</span></NavLink>}
           <nav className="drail-nav">
             {groups.map(([label, items]) => (
               <div key={label} className="drail-group" role="group" aria-label={label || undefined}>
+                {label && <span className="drail-label" aria-hidden>{label}</span>}
                 {items.map((n) => (
                   <NavLink key={n.to} to={n.to} end={n.end} className="drail-item">
                     <span className="drail-ic">{n.icon}</span>
-                    <span className="drail-tip">{n.label}</span>
+                    <span className="drail-l">{n.label}</span>
+                    <span className="drail-tip" aria-hidden>{n.label}</span>
                     {n.badge ? <i className="drail-badge" aria-label={`${n.badge} waiting`}>{n.badge > 99 ? "99+" : n.badge}</i> : null}
                   </NavLink>
                 ))}
@@ -176,8 +185,11 @@ function Shell() {
           </nav>
           <div className="drail-foot">
             <NavLink className="drail-item" to="/new?from=desk">
-              <span className="drail-ic"><Icon.pen /></span><span className="drail-tip">Write Script<small>Opens ScriptStudio</small></span>
+              <span className="drail-ic"><Icon.pen /></span><span className="drail-l">Write Script</span><span className="drail-tip" aria-hidden>Write Script<small>Opens ScriptStudio</small></span>
             </NavLink>
+            <button className="drail-item drail-toggle" onClick={() => setFull(!full)} aria-expanded={full} aria-label={full ? "Collapse the sidebar" : "Expand the sidebar to show names"}>
+              <span className="drail-ic"><Icon.back /></span><span className="drail-l">Collapse</span><span className="drail-tip" aria-hidden>Expand sidebar</span>
+            </button>
           </div>
         </aside>
       )}
