@@ -281,6 +281,13 @@ def test_orders_index_bulk_reports_and_platform_sync(c):
     assert p["brief"]["platforms"] == "YouTube" and p["brief"]["sizes"] == "16:9 (Landscape)"  # only one fits: picked
     p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"platforms": "YouTube Shorts", "sizes": "16:9 (Landscape)"}}))
     assert p["brief"]["sizes"] == "9:16 (Reel / Story)"
+    # Custom size is offered for every platform, kept when chosen, and then asks for the size
+    p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"sizes": "Custom size"}}))
+    assert p["brief"]["sizes"] == "Custom size" and "custom_size" in {m["key"] for m in p["missing"]}
+    p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"custom_size": "1080 x 1350 px"}}))
+    assert "custom_size" not in {m["key"] for m in p["missing"]} and p["brief"]["custom_size"] == "1080 x 1350 px"
+    p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"platforms": "YouTube", "sizes": "Custom size"}}))
+    assert p["brief"]["sizes"] == "Custom size"
     ids = [p["id"]] + [ok(call(c, "POST", "/projects", t, json={"client_id": cl2["id"], "creative_type": "static",
                                                                   "brief": {"product_name": f"Mug {i}"}}))["id"] for i in range(4)]
     # paged, searched, counted in the index

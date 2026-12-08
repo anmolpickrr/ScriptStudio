@@ -65,7 +65,8 @@ export function fixDependents(t: CType, tier: string, brief: Record<string, unkn
   for (const f of t.fields) {
     if (f.type !== "select" || !(f.option_map || f.tier_options)) continue;
     const o = optionsFor(f, tier, b), cur = String(b[f.key] ?? "");
-    if (!o.includes(cur)) b[f.key] = o.length === 1 || cur ? o[0] || "" : "";
+    const real = o.filter((x) => x !== "Custom size"); // never picked automatically, same as the server
+    if (!o.includes(cur)) b[f.key] = real.length === 1 || cur ? real[0] || "" : "";
   }
   return b;
 }

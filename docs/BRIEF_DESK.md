@@ -86,6 +86,8 @@ menu.
 Each brief has one platform and one format. The platform list depends on the creative type (and YouTube 16:9 needs
 the Studio Cut package); the format list shows only the sizes that platform supports for that type. If only one
 format fits it is chosen automatically, and changing the platform clears a format that no longer fits.
+**Custom size** is always offered last, for any platform; picking it asks for the size (pixels or a ratio) as a
+required field. It is never chosen automatically.
 
 ## Brief forms
 

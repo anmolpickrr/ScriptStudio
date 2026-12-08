@@ -29,6 +29,7 @@ SIZES = ["9:16 (Reel / Story)", "4:5 (Feed portrait)", "1:1 (Square)", "16:9 (La
 ANGLES = ["Front", "Back", "Left side", "Right side", "Top", "Bottom", "Close-up of label / texture",
           "Holding-the-product shot", "360° view / turntable", "Packaging / box"]
 CTAS = ["Shop now", "Order now", "Buy now", "Learn more", "Claim offer", "Other"]
+CUSTOM_SIZE = "Custom size"  # always offered last; the exact size then goes in custom_size
 RAW = "Use raw assets"
 WEBSITE = "Use only website assets"
 
@@ -75,9 +76,11 @@ def format_fields(platforms: list[str], formats: list[str], tier_options: dict |
     return [
         f("platforms", "Platform", "select", True, "format", options=platforms, tier_options=tier_options or {},
           default=platforms[0]),
-        f("sizes", "Format", "select", True, "format", options=formats, depends_on="platforms",
-          option_map={p: [x for x in PLATFORM_FORMATS[p] if x in formats] for p in platforms},
-          help="Only the formats that suit the chosen platform are shown."),
+        f("sizes", "Format", "select", True, "format", options=[*formats, CUSTOM_SIZE], depends_on="platforms",
+          option_map={p: [*[x for x in PLATFORM_FORMATS[p] if x in formats], CUSTOM_SIZE] for p in platforms},
+          help="Only the formats that suit the chosen platform are shown. Pick Custom size for anything else."),
+        f("custom_size", "Custom size", "text", True, "format", show_if={"sizes": [CUSTOM_SIZE]},
+          placeholder="e.g. 1080 × 1350 px, or 2:3", help="Width × height in pixels, or a ratio."),
     ]
 
 COMMON_BOTTOM = [
@@ -275,7 +278,8 @@ def derive(ctype: str, tier: str, brief: dict) -> dict:
             cur = b.get(fd["key"])
             if isinstance(cur, list):
                 cur = cur[0] if cur else ""
-            b[fd["key"]] = cur if cur in opts else (opts[0] if len(opts) == 1 or (cur and opts) else "")
+            real = [o for o in opts if o != CUSTOM_SIZE]  # Custom size is never picked automatically
+            b[fd["key"]] = cur if cur in opts else (real[0] if len(real) == 1 or (cur and real) else "")
     if b.get("model_needed") == "Yes" and b.get("model_gender") and any(fd["key"] == "voice" for fd in type_fields(ctype)):
         b["voice"] = b["model_gender"]
     return b

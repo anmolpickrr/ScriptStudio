@@ -449,7 +449,7 @@ function QuickView({ row, onClose, onChanged }: { row: OrderRow; onClose: () => 
   }, [row.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = typeOf(catalog, row.creative_type);
   const b = p?.brief || {};
-  const facts: [string, unknown][] = [["Product", b.product_name], ["Platform", b.platforms], ["Format", b.sizes], ["Duration", b.duration_sec ? `${b.duration_sec}s` : ""], ["Language", b.language], ["Approver", b.approver]];
+  const facts: [string, unknown][] = [["Product", b.product_name], ["Platform", b.platforms], ["Format", b.sizes === "Custom size" && b.custom_size ? `Custom: ${b.custom_size}` : b.sizes], ["Duration", b.duration_sec ? `${b.duration_sec}s` : ""], ["Language", b.language], ["Approver", b.approver]];
   const saveDue = async () => {
     try { await desk.post("/orders/bulk", { ids: [row.id], action: "set_due", value: due }); toast("Delivery date saved", "ok"); onChanged(); } catch (e) { toast((e as Error).message, "error"); }
   };
