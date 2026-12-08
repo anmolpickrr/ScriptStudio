@@ -1,4 +1,5 @@
-import { CSSProperties, ReactNode, RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, KeyboardEvent as RKeyboardEvent, ReactNode, RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Icon, Modal, Spinner, timeAgo, useToast } from "../components/ui";
 import {
   Catalog, Comment, CType, desk, Field, fmtDate, isEmpty, missingOf, Option, OPTION_LABEL, Project, Scene, Slot, slotStage,
@@ -133,7 +134,7 @@ export function FieldInput({ f, value, onChange }: { f: Field; value: unknown; o
     }
     case "urls": return <UrlList value={(value as string[]) || []} onChange={onChange} placeholder={f.placeholder} />;
     case "number": return <input id={id} type="number" min={f.min} max={f.max} value={value === undefined || value === null ? "" : String(value)} onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} />;
-    case "date": return <input id={id} type="date" value={(value as string) || ""} onChange={(e) => onChange(e.target.value)} />;
+    case "date": return <DateInput id={id} value={(value as string) || ""} onChange={(v) => onChange(v)} />;
     case "select": {
       const cur = Array.isArray(value) ? String(value[0] ?? "") : (value as string) || "";
       if (!f.options!.length) return <p className="hint" style={{ margin: "4px 0 0" }}>Choose the {f.depends_on === "platforms" ? "platform" : "option above"} first.</p>;
@@ -500,4 +501,96 @@ export function useAsk(): [(o: AskOpts) => Promise<string | false>, ReactNode] {
     </Modal>
   );
   return [ask, ui];
+}
+
+// ------------------------------------------------------------------ date picker (in the desk's look; replaces the browser's own)
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseIso = (v: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+const WEEK = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+
+/** A date field: a button that opens a month calendar. Value and onChange use "YYYY-MM-DD" ("" for none), like <input type="date">.
+ *  Keyboard: arrows move a day or a week, Page Up/Down a month, Home/End the week, Enter picks, Esc closes. */
+export function DateInput({ value, onChange, id, style, placeholder = "Pick a date", "aria-label": ariaLabel }: {
+  value: string; onChange: (v: string) => void; id?: string; style?: CSSProperties; placeholder?: string; "aria-label"?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const sel = parseIso(value);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const [focus, setFocus] = useState<Date>(sel || today);
+  const [pos, setPos] = useState<{ top: number; left: number; up: boolean } | null>(null);
+
+  const place = () => {
+    const r = btn.current?.getBoundingClientRect(); if (!r) return;
+    const h = 368, w = 300, up = r.bottom + h + 8 > innerHeight && r.top > h + 8;
+    setPos({ top: up ? r.top - h - 6 : r.bottom + 6, left: Math.max(8, Math.min(r.left, innerWidth - w - 8)), up });
+  };
+  useLayoutEffect(() => { if (open) { setFocus(sel || today); place(); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { const t = e.target as Node; if (!pop.current?.contains(t) && !btn.current?.contains(t)) setOpen(false); };
+    const re = () => place();
+    document.addEventListener("mousedown", away); addEventListener("resize", re); addEventListener("scroll", re, true);
+    return () => { document.removeEventListener("mousedown", away); removeEventListener("resize", re); removeEventListener("scroll", re, true); };
+  }, [open]);
+  useEffect(() => { if (open) pop.current?.querySelector<HTMLButtonElement>("button.ddp-day[tabindex='0']")?.focus(); }, [open, focus]);
+
+  const pick = (d: Date | null) => { onChange(d ? iso(d) : ""); setOpen(false); btn.current?.focus(); };
+  const move = (d: Date) => setFocus(d);
+  const add = (days: number) => { const d = new Date(focus); d.setDate(d.getDate() + days); move(d); };
+  const addMonths = (n: number) => { const d = new Date(focus); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); move(d); };
+  const onKey = (e: RKeyboardEvent) => {
+    const k = e.key, wd = (focus.getDay() + 6) % 7;
+    const map: Record<string, () => void> = {
+      ArrowLeft: () => add(-1), ArrowRight: () => add(1), ArrowUp: () => add(-7), ArrowDown: () => add(7),
+      PageUp: () => addMonths(-1), PageDown: () => addMonths(1), Home: () => add(-wd), End: () => add(6 - wd),
+      Escape: () => { setOpen(false); btn.current?.focus(); },
+    };
+    if (map[k]) { e.preventDefault(); map[k](); }
+  };
+
+  const first = new Date(focus.getFullYear(), focus.getMonth(), 1);
+  const start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
+  const days = Array.from({ length: 42 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
+  const same = (a: Date | null, b: Date) => !!a && a.getTime() === b.getTime();
+  const label = sel ? sel.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "";
+
+  return (
+    <span className="ddate" style={style}>
+      <button ref={btn} id={id} type="button" className={`ddate-btn ${open ? "open" : ""}`} onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open}
+        aria-label={ariaLabel ? `${ariaLabel}: ${label || "not set"}` : undefined}>
+        <CalIcon /><span className={label ? "" : "ddate-ph"}>{label || placeholder}</span>
+      </button>
+      {value && <button type="button" className="ddate-x" onClick={() => onChange("")} aria-label="Clear the date" title="Clear"><Icon.close /></button>}
+      {open && pos && createPortal(
+        <div ref={pop} className={`ddp ${pos.up ? "up" : ""}`} style={{ top: pos.top, left: pos.left }} role="dialog" aria-label="Choose a date" onKeyDown={onKey}>
+          <div className="ddp-head">
+            <b aria-live="polite">{focus.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</b>
+            <button type="button" className="ddp-nav" onClick={() => addMonths(-1)} aria-label="Previous month"><Icon.back /></button>
+            <button type="button" className="ddp-nav" onClick={() => addMonths(1)} aria-label="Next month"><Icon.back /></button>
+          </div>
+          <div className="ddp-grid" role="grid">
+            {WEEK.map((w) => <span key={w} className="ddp-wd" aria-hidden>{w}</span>)}
+            {days.map((d) => {
+              const out = d.getMonth() !== focus.getMonth(), f = same(focus, d);
+              return (
+                <button type="button" key={d.getTime()} tabIndex={f ? 0 : -1} className={`ddp-day ${out ? "out" : ""} ${same(sel, d) ? "on" : ""} ${same(today, d) ? "today" : ""}`}
+                  onClick={() => pick(d)} aria-pressed={same(sel, d)} aria-label={d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}>{d.getDate()}</button>
+              );
+            })}
+          </div>
+          <div className="ddp-foot">
+            <button type="button" className="ddp-link" onClick={() => pick(null)}>Clear</button>
+            <button type="button" className="ddp-today" onClick={() => pick(today)}>Today</button>
+          </div>
+        </div>, document.body)}
+    </span>
+  );
+}
+
+function CalIcon() {
+  return <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>;
 }

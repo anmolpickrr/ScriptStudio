@@ -136,7 +136,7 @@ function Shell() {
   const menuBody = (close: () => void) => (<>
     <div className="menu-head"><b>{me.name}</b><small>{role}{me.email ? ` · ${me.email}` : ""}</small></div>
     {flat.filter((n) => ["/desk/clients", "/desk/people", "/desk/activity"].includes(n.to)).map((n) => <NavLink key={n.to} to={n.to} onClick={close} className="menu-nav">{n.label}</NavLink>)}
-    {me.role !== "client" && <a href={`${import.meta.env.BASE_URL}`} onClick={close}>Open ScriptStudio<small>The AI script writer</small></a>}
+    {me.role !== "client" && <NavLink to="/new?from=desk" onClick={close}>Write Script<small>Opens ScriptStudio, the AI script writer</small></NavLink>}
     <button onClick={() => { close(); signOut(); }}>Sign out</button>
   </>);
   const account = <Menu trigger={(toggle) => <button className="circle-btn avatar" onClick={toggle} aria-label="Account" title={me.name}><Icon.user /></button>}>{menuBody}</Menu>;
@@ -172,9 +172,9 @@ function Shell() {
             ))}
           </nav>
           <div className="drail-foot">
-            <a className="drail-item" href={`${import.meta.env.BASE_URL}`} title="Open ScriptStudio, the AI script writer">
-              <span className="drail-ic"><Icon.spark /></span><span className="drail-l">ScriptStudio</span>
-            </a>
+            <NavLink className="drail-item" to="/new?from=desk" title="Write Script: open ScriptStudio">
+              <span className="drail-ic"><Icon.pen /></span><span className="drail-l">Write Script</span>
+            </NavLink>
           </div>
         </aside>
       )}

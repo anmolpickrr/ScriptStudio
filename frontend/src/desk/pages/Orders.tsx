@@ -8,7 +8,7 @@ import {
   ROLE_LABEL, Stage, STAGE_KEY, STAGE_LABEL, STAGES,
 } from "../api";
 import { useDesk } from "../DeskApp";
-import { Avatar, Empty, Pill, SlotPill, typeOf, useCountUp, useDebounced, useIndicator } from "../components";
+import { Avatar, Empty, Pill, SlotPill, typeOf, useCountUp, useDebounced, useIndicator, DateInput } from "../components";
 
 type View = { id: string; label: string; stages?: Stage[]; due?: string; mine?: boolean };
 
@@ -390,7 +390,7 @@ function BulkBar({ ids, kams, onDone, onClear }: { ids: string[]; kams: DeskUser
       {act && <Modal title={`${titles[act]} · ${ids.length} order${ids.length > 1 ? "s" : ""}`} onClose={() => setAct(null)}
         actions={<><button className="btn ghost" onClick={() => setAct(null)}>Cancel</button>
           <button className={`btn ${act === "delete" ? "danger" : "primary"}`} disabled={busy || (act !== "delete" && act !== "set_due" && !value)} onClick={() => run(act, value)}>{busy ? <Spinner /> : act === "delete" ? "Delete" : "Apply"}</button></>}>
-        {act === "set_due" && <><p className="muted">Applies to each order and to its creatives still in production. Leave empty to clear the date.</p><input type="date" value={value} onChange={(e) => setValue(e.target.value)} autoFocus aria-label="Delivery date" /></>}
+        {act === "set_due" && <><p className="muted">Applies to each order and to its creatives still in production. Leave empty to clear the date.</p><DateInput value={value} onChange={(v) => setValue(v)} aria-label="Delivery date" /></>}
         {act === "set_kam" && <select value={value} onChange={(e) => setValue(e.target.value)} autoFocus aria-label="Account manager"><option value="">Choose…</option>{kams.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>}
         {act === "production" && <><p className="muted">Only approved creatives move. "Delivered" needs a delivery link on the creative.</p><select value={value} onChange={(e) => setValue(e.target.value)} autoFocus aria-label="Production stage"><option value="">Choose…</option>{PROD_ORDER.map((s) => <option key={s} value={s}>{PROD_LABEL[s]}</option>)}</select></>}
         {act === "delete" && <p className="muted">Orders are removed for everyone. {me.role === "admin" ? "" : "You can delete only your own drafts; others are skipped."}</p>}
@@ -429,7 +429,7 @@ function QuickView({ row, onClose, onChanged }: { row: OrderRow; onClose: () => 
           {p.slots.length > 0 && <div className="qv-sec"><h4>Creatives</h4><ul className="qv-slots">{p.slots.map((s) => <li key={s.id}><span className="grow">{s.title}</span><SlotPill s={s} /></li>)}</ul></div>}
           {p.missing.length > 0 && (p.status === "draft" || p.status === "needs_info") && <div className="qv-sec"><h4>Still missing ({p.missing.length})</h4><p className="small muted">{p.missing.slice(0, 6).map((m) => m.label).join(", ")}{p.missing.length > 6 ? "…" : ""}</p></div>}
           <div className="qv-sec"><h4>Brief</h4><dl className="qv-facts">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl></div>
-          {can(me, "briefs") && <div className="qv-sec"><h4>Delivery date</h4><div className="row" style={{ flexWrap: "nowrap" }}><input type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Delivery date" />{due !== row.due_date && <button className="btn sm primary" onClick={saveDue}>Save</button>}</div></div>}
+          {can(me, "briefs") && <div className="qv-sec"><h4>Delivery date</h4><div className="row" style={{ flexWrap: "nowrap" }}><DateInput value={due} onChange={(v) => setDue(v)} aria-label="Delivery date" />{due !== row.due_date && <button className="btn sm primary" onClick={saveDue}>Save</button>}</div></div>}
           {acts.length > 0 && <div className="qv-sec"><h4>Latest activity</h4><ul className="activity small">{acts.map((a, i) => <li key={i}><b>{a.who}</b> {a.text}<time>{timeAgo(a.at)}</time></li>)}</ul></div>}
         </>)}
         <Link className="btn primary block" to={`/desk/p/${row.id}`} style={{ marginTop: 18 }}>Open order <Icon.arrow /></Link>

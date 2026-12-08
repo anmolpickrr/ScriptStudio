@@ -1587,3 +1587,8 @@ body, .canvas, .shell {
   border: 1px dashed rgba(255, 255, 255, .6); background: transparent; color: #fff; font: 600 12.5px var(--font); cursor: pointer; }
 .add-product:hover { background: rgba(255, 255, 255, .14); border-style: solid; }
 .add-product svg { width: 14px; height: 14px; }
+
+/* shown only after "Write Script" in Brief Desk: one step back to the desk */
+.back-desk { height: 44px; gap: 6px; padding: 0 14px 0 10px !important; font-weight: 600; }
+.back-desk svg { width: 16px; height: 16px; }
+@media (max-width: 700px) { .back-desk span { display: none; } .back-desk { padding: 0 12px !important; } }

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Icon, Modal, PageSkeleton, Spinner, timeAgo, useToast } from "../../components/ui";
 import { desk, fmtDate, overdue, PROD_LABEL, PROD_ORDER, ProdStatus, Project, Slot, TeamMember, can, OrderPage } from "../api";
 import { useDesk } from "../DeskApp";
-import { BriefView, Empty, OptionDoc, Pill, typeOf } from "../components";
+import { BriefView, Empty, OptionDoc, Pill, typeOf, DateInput } from "../components";
 
 /** Production controls for one approved deliverable: who, when, status and the delivery link. */
 export function ProdEditor({ p, slot, onSaved, team: teamIn }: { p: Project; slot: Slot; onSaved: (p: Project) => void; team?: TeamMember[] }) {
@@ -38,7 +38,7 @@ export function ProdEditor({ p, slot, onSaved, team: teamIn }: { p: Project; slo
           {active.length === 0 ? <p className="hint">No one on the team yet. Add designers and editors on the People page.</p> : (
             <div className="optgrid">{active.map((m) => <label key={m.id} className={`dopt ${f.assignees.includes(m.id) ? "on" : ""}`}><input type="checkbox" checked={f.assignees.includes(m.id)} onChange={() => setF({ ...f, assignees: f.assignees.includes(m.id) ? f.assignees.filter((x) => x !== m.id) : [...f.assignees, m.id] })} />{m.name}<small>{m.skill}</small></label>)}</div>)}
         </div>
-        <label className="field"><span className="label">Due</span><input type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} /></label>
+        <label className="field"><span className="label">Due</span><DateInput value={f.due} onChange={(v) => setF({ ...f, due: v })} /></label>
         <label className="field"><span className="label">Delivery link {f.status === "delivered" && <span className="req">*</span>}</span><input type="url" value={f.delivery_link} placeholder="Link to the Drive folder or file" onChange={(e) => setF({ ...f, delivery_link: e.target.value })} /></label>
         <label className="field wide"><span className="label">Notes <em>team only</em></span><input type="text" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></label>
       </fieldset>

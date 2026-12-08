@@ -35,8 +35,10 @@ Brief Desk has its own look. It is linked to the FASTRR family only by the two-b
 (`frontend/public/brief-desk-icon.svg`, `frontend/src/desk/Mark.tsx`).
 - **Colours:** the mark's blue (#6037D7) is the primary colour, on cool neutral surfaces, in light and dark.
 - **Type:** headings use Bricolage Grotesque (shared with ScriptStudio); text uses Figtree.
-- **Layout on desktop:** an icon rail on the left (logo, New brief, pages, and a link to ScriptStudio) and a header
-  with a search across all orders (press `/` to focus it) and the account menu. Below 1081px there is a slim header and
+- **Layout on desktop:** a floating sidebar (logo, New brief, pages, and **Write Script**, which opens ScriptStudio's
+  new-script page; ScriptStudio then shows a **Brief Desk** button to come back). It collapses to icons and remembers
+  the choice. The header holds a search across all orders (press `/` to focus it) and the account menu.
+- **Dates:** every date field opens Brief Desk's own calendar (keyboard: arrows, Page Up/Down, Enter, Esc). Below 1081px there is a slim header and
   a floating tab bar.
 - **Motion:** the active page highlight slides in the rail, in the tab bar and in the Orders views. Pages rise in,
   rows fade in, numbers count up, and menus, dialogs and the order preview pop or slide in. All of this is switched off

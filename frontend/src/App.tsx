@@ -44,6 +44,12 @@ function Shell() {
   const nav = useNavigate();
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
   useEffect(() => { document.title = "ScriptStudio"; }, []);
+  // arrived from Brief Desk ("Write Script")? keep a way back for this visit
+  const [fromDesk, setFromDesk] = useState(() => sessionStorage.getItem("ss:from-desk") === "1");
+  useEffect(() => {
+    if (new URLSearchParams(loc.search).get("from") === "desk") { sessionStorage.setItem("ss:from-desk", "1"); setFromDesk(true); }
+  }, [loc.search]);
+  const backToDesk = () => { sessionStorage.removeItem("ss:from-desk"); setFromDesk(false); };
 
   // ⌘K / Ctrl+K opens the palette; "n" starts a new script (when not typing)
   useEffect(() => {
@@ -65,6 +71,7 @@ function Shell() {
           {NAV.map((n) => <NavLink key={n.to} to={n.to} end={n.end} title={n.label} aria-label={n.label}>{n.icon}<span aria-hidden="true">{n.label}</span></NavLink>)}
         </nav>
         <div className="nav-right">
+          {fromDesk && <NavLink to="/desk" className="btn back-desk" onClick={backToDesk} title="Back to Brief Desk"><Icon.back /> <span>Brief Desk</span></NavLink>}
           <IstTime />
           <button className="circle-btn" onClick={() => setPalette(true)} aria-label="Search and jump" title={`Search (${isMac ? "⌘" : "Ctrl"} K)`}><Icon.search /></button>
           <ThemeButton />

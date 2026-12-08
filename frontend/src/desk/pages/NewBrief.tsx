@@ -4,6 +4,7 @@ import { Icon, Spinner, useToast } from "../../components/ui";
 import { Client, desk, Project } from "../api";
 import { useDesk } from "../DeskApp";
 import { ClientForm } from "./Clients";
+import { DateInput } from "../components";
 
 /** Step 1 of a brief: who, what and how many. The full brief opens straight after (one screen, autosaved). */
 export default function NewBrief() {
@@ -75,7 +76,7 @@ export default function NewBrief() {
 
       <section className="card" style={{ marginTop: 14 }}>
         <h2><span className="stepnum">3</span>Delivery date <em className="muted small" style={{ fontWeight: 400 }}>optional</em></h2>
-        <input type="date" value={due} onChange={(e) => setDue(e.target.value)} style={{ marginTop: 12, maxWidth: 260 }} aria-label="Delivery date" />
+        <DateInput value={due} onChange={(v) => setDue(v)} style={{ marginTop: 12, maxWidth: 260 }} aria-label="Delivery date" />
       </section>
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 18 }}>
         <button className="btn primary lg" onClick={create} disabled={busy || !clientId}>{busy ? <Spinner /> : <>Continue to brief <Icon.arrow /></>}</button>

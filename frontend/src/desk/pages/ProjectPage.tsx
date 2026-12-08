@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Icon, Modal, PageSkeleton, timeAgo, useToast } from "../../components/ui";
 import { can, desk, fmtDate, Option, Project, PROJECT_LABEL, Slot } from "../api";
 import { useDesk } from "../DeskApp";
-import { useAsk, BriefForm, BriefView, Empty, OptionDoc, OptionDraft, OptionEditor, OptionStatusPill, Pill, SlotPill, StageBar, Thread, typeOf, useDebounced } from "../components";
+import { useAsk, BriefForm, BriefView, Empty, OptionDoc, OptionDraft, OptionEditor, OptionStatusPill, Pill, SlotPill, StageBar, Thread, typeOf, useDebounced, DateInput } from "../components";
 import { ClientLinkButton } from "./Clients";
 import { ProdEditor } from "./ProductionBoard";
 
@@ -142,7 +142,7 @@ function BriefTab({ p, setP, run }: { p: Project; setP: (p: Project) => void; ru
       <section className="card" style={{ marginBottom: 14 }}>
         <div className="brief-grid">
           <label className="field"><span className="label">Project name</span><input type="text" value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} /></label>
-          <label className="field"><span className="label">Delivery date <em>optional</em></span><input type="date" value={meta.due_date} onChange={(e) => setMeta({ ...meta, due_date: e.target.value })} /></label>
+          <label className="field"><span className="label">Delivery date <em>optional</em></span><DateInput value={meta.due_date} onChange={(v) => setMeta({ ...meta, due_date: v })} /></label>
           {t.tiers.length > 0 && <div className="field wide"><span className="label" id="l-tier">Package</span>
             <div className="dchoice" role="radiogroup" aria-labelledby="l-tier">{t.tiers.map((x) => <button type="button" key={x.id} role="radio" aria-checked={meta.tier === x.id} className={meta.tier === x.id ? "on" : ""}
               onClick={async () => { setMeta({ ...meta, tier: x.id }); try { const np = await desk.put<Project>(`/projects/${p.id}`, { tier: x.id, brief }); setP(np); setBrief(np.brief); } catch (e) { toast((e as Error).message, "error"); } }}>
