@@ -30,6 +30,7 @@ from ..config import settings
 from ..schemas import utcnow
 from ..store import get_store
 from . import catalog
+from .index import STAGES, get_index, rebuild, row_of
 
 router = APIRouter(prefix="/api/desk")
 HEADER = "X-Desk-Token"
@@ -441,8 +442,11 @@ def update_client(cid: str, body: ClientBody, a: Actor = Depends(need("clients")
     c = store.get_doc("clients", cid)
     if not c:
         raise HTTPException(404, "We couldn't find that client.")
+    renamed = c.get("name") != body.name
     c.update(body.model_dump())
     store.put_doc("clients", cid, c)
+    if renamed:
+        get_index(store).rename_client(cid, c["name"])
     return public_client(c)
 
 
@@ -523,9 +527,26 @@ def _slot(n: int, unit: str) -> dict:
             "approved_option": "", "approved_at": "", "approved_by": "", "production": None}
 
 
+def save_project(p: dict) -> None:
+    """Saves the project document and keeps the order index and activity feed in step with it."""
+    store = get_store()
+    events = p.pop("_events", [])
+    handoffs = p.pop("_handoffs", [])
+    store.put_doc("projects", p["id"], p)
+    c = store.get_doc("clients", p.get("client_id", "")) or {}
+    k = store.get_doc("users", p.get("kam_id", "")) or {}
+    idx = get_index(store)
+    idx.upsert(row_of(p, c.get("name", ""), k.get("name", "")))
+    for e in events:
+        idx.add_event(p, e)
+    for payload in handoffs:
+        _send_handoff(payload)
+
+
 def _log(p: dict, a: Actor, text: str, client_visible: bool = True):
-    p.setdefault("activity", []).append({"at": utcnow(), "who": a.name, "role": a.role, "text": text,
-                                         "client": client_visible})
+    e = {"at": utcnow(), "who": a.name, "role": a.role, "text": text, "client": client_visible}
+    p.setdefault("activity", []).append(e)
+    p.setdefault("_events", []).append(e)
     p["activity"] = p["activity"][-300:]
     p["updated_at"] = utcnow()
 
@@ -586,18 +607,188 @@ def view(p: dict, a: Actor) -> dict:
 
 
 @router.get("/projects")
-def list_projects(a: Actor = Depends(actor)):
-    ps = [p for p in get_store().list_docs("projects") if not p.get("deleted") and _can_see(a, p)]
-    clients = {c["id"]: c["name"] for c in get_store().list_docs("clients")}
-    users = {u["id"]: u["name"] for u in get_store().list_docs("users")} if a.role != "client" else {}
+def list_projects(stages: str = "", limit: int = 300, a: Actor = Depends(actor)):
+    """Full project documents for screens that need every deliverable (client home, production board). Bounded and
+    picked through the index; the Orders list uses /orders instead."""
+    store = get_store()
+    f = _scope(a, {"stages": [x for x in stages.split(",") if x in STAGES]})
+    rows = get_index(store).rows(f, limit=max(1, min(500, limit)))
     out = []
-    for p in sorted(ps, key=lambda p: p.get("updated_at", ""), reverse=True):
+    for r in rows:
+        p = store.get_doc("projects", r["id"])
+        if not p or p.get("deleted") or not _can_see(a, p):
+            continue
         v = view(p, a)
         v.pop("activity", None)
-        v["client_name"] = clients.get(p["client_id"], "")
-        v["kam_name"] = users.get(p.get("kam_id", ""), "")
+        v["client_name"] = r["client_name"]
+        v["kam_name"] = r["kam_name"] if a.role != "client" else ""
         out.append(v)
     return out
+
+
+def _scope(a: Actor, f: dict) -> dict:
+    if a.role == "client":
+        return {**f, "client_id": a.client_id, "visible_to_client": True, "kam_id": ""}
+    return f
+
+
+def _today() -> tuple[str, str]:
+    import datetime as dt
+    now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) + dt.timedelta(hours=5, minutes=30)  # IST
+    return now.date().isoformat(), (now.date() + dt.timedelta(days=7)).isoformat()
+
+
+def _filters(a: Actor, q: str, stage: str, type: str, client: str, kam: str, due: str, mine: bool, handoff: str = "") -> dict:
+    today, week_end = _today()
+    f = {"q": q.strip()[:80], "stages": [x for x in stage.split(",") if x in STAGES], "type": type, "client_id": client,
+         "kam_id": a.id if mine else kam, "due": due, "today": today, "week_end": week_end, "handoff": handoff}
+    return _scope(a, f)
+
+
+@router.get("/orders")
+def list_orders(q: str = "", stage: str = "", type: str = "", client: str = "", kam: str = "", due: str = "",
+                mine: bool = False, handoff: str = "", sort: str = "updated", dir: str = "desc", page: int = 1, size: int = 50,
+                a: Actor = Depends(actor)):
+    """The Orders list: searched, filtered, sorted and paged in the database."""
+    f = _filters(a, q, stage, type, client, kam, due, mine, handoff)
+    out = get_index(get_store()).query(f, page=page, size=size, sort=sort, desc=dir != "asc")
+    if a.role == "client":
+        for r in out["items"]:
+            r.pop("kam_id", None); r.pop("kam_name", None); r.pop("handoff", None)
+    for r in out["items"]:
+        r.pop("search", None)
+    return out
+
+
+@router.get("/orders.csv")
+def export_orders(q: str = "", stage: str = "", type: str = "", client: str = "", kam: str = "", due: str = "",
+                  mine: bool = False, a: Actor = Depends(staff)):
+    import csv
+    import io
+    from fastapi.responses import Response
+    rows = get_index(get_store()).rows(_filters(a, q, stage, type, client, kam, due, mine), limit=100_000)
+    buf = io.StringIO()
+    cols = ["id", "title", "client_name", "product", "creative_type", "tier", "stage", "kam_name", "due_date",
+            "created_at", "submitted_at", "approved_at", "delivered_at", "revisions", "total", "n_delivered"]
+    w = csv.writer(buf)
+    w.writerow(["Order ID", "Order", "Client", "Product", "Type", "Package", "Stage", "Account manager", "Due",
+                "Created", "Submitted", "First approved", "Delivered", "Revisions asked", "Creatives", "Delivered count"])
+    for r in rows:
+        w.writerow([("'" + v if isinstance(v, str) and v[:1] in "=+-@" else v) for v in (r.get(c, "") for c in cols)])
+    return Response(buf.getvalue(), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="brief-desk-orders.csv"'})
+
+
+class BulkBody(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=500)
+    action: Literal["set_kam", "set_due", "production", "submit", "delete", "duplicate"]
+    value: str = Field(default="", max_length=80)
+
+
+@router.post("/orders/bulk")
+def bulk_orders(body: BulkBody, a: Actor = Depends(staff)):
+    """One action on many orders. Each order is checked on its own; the result says what happened to each."""
+    perm = {"set_kam": "people", "set_due": "briefs", "production": "production", "submit": "briefs",
+            "delete": "briefs", "duplicate": "briefs"}[body.action]
+    if perm not in PERMS.get(a.role, []):
+        raise HTTPException(403, "Your role doesn't allow this. Ask an admin if you need access.")
+    store = get_store()
+    if body.action == "set_kam":
+        k = store.get_doc("users", body.value)
+        if not k or k.get("role") not in ("admin", "kam") or not k.get("active", True):
+            raise HTTPException(422, "Choose an active account manager.")
+    if body.action == "production" and body.value not in PROD_STATES:
+        raise HTTPException(422, "Choose a production stage.")
+    done, skipped = [], []
+    for pid in dict.fromkeys(body.ids):
+        try:
+            with _lock:
+                p = _load(pid)
+                if body.action == "set_kam":
+                    p["kam_id"] = body.value
+                    _log(p, a, f"handed this order to {k['name']}", client_visible=False)
+                elif body.action == "set_due":
+                    p["due_date"] = body.value
+                    for s in p.get("slots", []):
+                        if s.get("production") and s["production"]["status"] != "delivered":
+                            s["production"]["due"] = body.value
+                    _log(p, a, f"set the delivery date to {body.value or 'none'}", client_visible=False)
+                elif body.action == "production":
+                    moved = 0
+                    for s in p.get("slots", []):
+                        pr = s.get("production")
+                        if pr and pr["status"] != body.value:
+                            if body.value == "delivered" and not pr.get("delivery_link"):
+                                continue
+                            pr["status"] = body.value
+                            pr["updated_at"] = utcnow()
+                            pr.setdefault("history", []).append({"at": utcnow(), "status": body.value, "who": a.name})
+                            moved += 1
+                    if not moved:
+                        raise HTTPException(409, "No approved creative to move (delivery needs a delivery link).")
+                    _log(p, a, f"moved {moved} creative{'s' if moved > 1 else ''} to {PROD_NAMES[body.value]}")
+                    _derive(p)
+                elif body.action == "submit":
+                    if p["status"] not in ("draft", "needs_info"):
+                        raise HTTPException(409, "Already submitted.")
+                    missing = catalog.missing_fields(p["creative_type"], p["brief"])
+                    if missing:
+                        raise HTTPException(422, f"{len(missing)} required fields empty")
+                    if not p["slots"]:
+                        unit = catalog.TYPES[p["creative_type"]]["unit"]
+                        p["slots"] = [_slot(n, unit) for n in range(1, p["quantity"] + 1)]
+                    p["status"] = "active"
+                    p["info_request"] = ""
+                    p["submitted_at"] = p.get("submitted_at") or utcnow()
+                    _log(p, a, "submitted the brief")
+                elif body.action == "delete":
+                    if a.role != "admin" and (p["status"] != "draft" or p.get("kam_id") != a.id):
+                        raise HTTPException(403, "Only your own drafts")
+                    p["deleted"] = True
+                elif body.action == "duplicate":
+                    duplicate_project(pid, DuplicateBody(copies=1), a)
+                    done.append(pid)
+                    continue
+                p["updated_at"] = utcnow()
+                save_project(p)
+            done.append(pid)
+        except HTTPException as e:
+            skipped.append({"id": pid, "reason": e.detail})
+    return {"done": done, "skipped": skipped}
+
+
+@router.get("/activity")
+def activity(project: str = "", q: str = "", before: str = "", limit: int = 50, a: Actor = Depends(actor)):
+    f = {"project_id": project, "q": q.strip()[:80]}
+    if a.role == "client":
+        f.update(client_id=a.client_id, client_only=True)
+    return get_index(get_store()).events(f, before=before, limit=limit)
+
+
+@router.get("/reports")
+def reports(days: int = 90, a: Actor = Depends(staff)):
+    import datetime as dt
+    days = max(7, min(730, days))
+    since = (dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - dt.timedelta(days=days)).date().isoformat()
+    r = get_index(get_store()).report(since)
+    waits = []
+    for t in r.pop("timing"):
+        try:
+            d0 = dt.datetime.fromisoformat(t["submitted_at"][:19]); d1 = dt.datetime.fromisoformat(t["approved_at"][:19])
+            waits.append((d1 - d0).total_seconds() / 86400)
+        except ValueError:
+            pass
+    waits.sort()
+    r["approval_days"] = {"count": len(waits), "median": round(waits[len(waits) // 2], 1) if waits else None,
+                          "p90": round(waits[int(len(waits) * 0.9)], 1) if waits else None}
+    r["since"] = since
+    r["days"] = days
+    return r
+
+
+@router.post("/admin/reindex")
+def reindex(a: Actor = Depends(admin)):
+    return {"orders": rebuild(get_store())}
 
 
 @router.post("/projects")
@@ -618,7 +809,7 @@ def create_project(body: ProjectCreate, a: Actor = Depends(need("briefs"))):
          "created_at": utcnow(), "updated_at": utcnow(), "submitted_at": ""}
     _set_brief(p, start)
     _log(p, a, "created the project", client_visible=False)
-    store.put_doc("projects", p["id"], p)
+    save_project(p)
     return view(p, a)
 
 
@@ -675,7 +866,7 @@ def update_project(pid: str, body: ProjectUpdate, a: Actor = Depends(need("brief
             _log(p, a, f"changed the number of {unit}s from {p['quantity']} to {body.quantity}")
             p["quantity"] = body.quantity
         p["updated_at"] = utcnow()
-        store.put_doc("projects", pid, p)
+        save_project(p)
     return view(p, a)
 
 
@@ -698,7 +889,7 @@ def submit_project(pid: str, a: Actor = Depends(need("briefs"))):
         p["submitted_at"] = p.get("submitted_at") or utcnow()
         _log(p, a, "re-submitted the brief with the missing details" if resubmit
              else "submitted the brief")
-        store.put_doc("projects", pid, p)
+        save_project(p)
     return view(p, a)
 
 
@@ -717,7 +908,7 @@ def request_info(pid: str, body: NoteBody, a: Actor = Depends(need("scripts"))):
         p["status"] = "needs_info"
         p["info_request"] = body.note.strip()
         _log(p, a, f"sent the brief back for more details: {body.note.strip()}", client_visible=False)
-        store.put_doc("projects", pid, p)
+        save_project(p)
     return view(p, a)
 
 
@@ -729,7 +920,7 @@ def delete_project(pid: str, a: Actor = Depends(need("briefs"))):
         if a.role != "admin" and (p["status"] != "draft" or p.get("kam_id") != a.id):
             raise HTTPException(403, "You can only delete your own briefs that haven't been submitted. Ask an admin to delete this one.")
         p["deleted"] = True
-        store.put_doc("projects", pid, p)
+        save_project(p)
     return {"ok": True}
 
 
@@ -751,7 +942,7 @@ def duplicate_project(pid: str, body: DuplicateBody, a: Actor = Depends(need("br
                      info_request="", slots=[], comments=[], activity=[], created_at=utcnow(), updated_at=utcnow(),
                      submitted_at="", duplicated_from=src["id"])
             _log(p, a, f"created this brief as a copy of {src['title']}", client_visible=False)
-            store.put_doc("projects", p["id"], p)
+            save_project(p)
             made.append({"id": p["id"], "title": p["title"]})
     return made
 
@@ -798,7 +989,24 @@ def handoff_payload(p: dict, s: dict) -> dict:
                                                "scenes", "on_screen_text", "cta", "duration_sec")}}
 
 
+def tracker_connected() -> bool:
+    return bool(os.environ.get("TRACKER_WEBHOOK_URL", "").strip())
+
+
+def _mark_handoff(pid: str, sid: str, status: str, error: str = "") -> None:
+    with _lock:
+        p = get_store().get_doc("projects", pid)
+        if not p:
+            return
+        for s in p.get("slots", []):
+            if s["id"] == sid:
+                s["handoff"] = {"status": status, "at": utcnow(), "error": error[:300]}
+        save_project(p)
+
+
 def _send_handoff(payload: dict) -> None:
+    """Sends an approved deliverable to the Tracker in the background. Until the Tracker is connected it waits in the
+    queue ("queued"); the Production panel shows each item's status and can resend."""
     url = os.environ.get("TRACKER_WEBHOOK_URL", "").strip()
     if not url:
         return
@@ -806,15 +1014,34 @@ def _send_handoff(payload: dict) -> None:
     sig = hmac.new(os.environ.get("TRACKER_WEBHOOK_SECRET", "").encode(), body, hashlib.sha256).hexdigest()
 
     def go():
+        err = ""
         for attempt in range(3):
             try:
                 req = urllib.request.Request(url, data=body, method="POST", headers={
                     "Content-Type": "application/json", "X-Desk-Signature": "sha256=" + sig})
                 urllib.request.urlopen(req, timeout=10).read()
+                _mark_handoff(payload["project_id"], payload["deliverable_id"], "sent")
                 return
-            except Exception:  # noqa: BLE001 - the Tracker being down must never block an approval
+            except Exception as e:  # noqa: BLE001 - the Tracker being down must never block an approval
+                err = str(e)
                 time.sleep(2 ** attempt)
+        _mark_handoff(payload["project_id"], payload["deliverable_id"], "failed", err)
     threading.Thread(target=go, daemon=True).start()
+
+
+@router.post("/projects/{pid}/slots/{sid}/handoff")
+def resend_handoff(pid: str, sid: str, a: Actor = Depends(need("production"))):
+    if not tracker_connected():
+        raise HTTPException(409, "The Tracker isn't connected yet. Approved scripts wait in the queue and go out once it is.")
+    with _lock:
+        p = _load(pid)
+        s = _find_slot(p, sid)
+        if s["status"] != "approved":
+            raise HTTPException(409, "Only approved scripts go to the Tracker.")
+        s["handoff"] = {"status": "pending", "at": utcnow(), "error": ""}
+        p.setdefault("_handoffs", []).append(handoff_payload(p, s))
+        save_project(p)
+    return view(p, a)
 
 
 @router.get("/handoff")
@@ -893,7 +1120,7 @@ def add_option(pid: str, sid: str, body: OptionBody, a: Actor = Depends(need("sc
              "history": [], "created_by": a.name, "updated_at": utcnow(), "shared_at": ""}
         s["options"].append(o)
         p["updated_at"] = utcnow()
-        store.put_doc("projects", pid, p)
+        save_project(p)
     return view(p, a)
 
 
@@ -915,7 +1142,7 @@ def edit_option(pid: str, sid: str, oid: str, body: OptionBody, a: Actor = Depen
             o["status"] = "draft"
         o.update(new, updated_at=utcnow())
         p["updated_at"] = utcnow()
-        store.put_doc("projects", pid, p)
+        save_project(p)
     return view(p, a)
 
 
@@ -932,7 +1159,7 @@ def archive_option(pid: str, sid: str, oid: str, a: Actor = Depends(need("script
             s["options"].remove(o)
         else:
             o["status"] = "archived"
-        store.put_doc("projects", pid, p)
+        save_project(p)
     return view(p, a)
 
 
@@ -956,7 +1183,7 @@ def copy_option(pid: str, sid: str, oid: str, body: CopyBody, a: Actor = Depends
                                  "notes_internal": o.get("notes_internal", ""), "id": new_id("o"),
                                  "label": f"Option {letter}", "status": "draft", "version": 1, "history": [],
                                  "created_by": a.name, "updated_at": utcnow(), "shared_at": ""})
-        store.put_doc("projects", pid, p)
+        save_project(p)
     return view(p, a)
 
 
@@ -970,7 +1197,7 @@ def rename_slot(pid: str, sid: str, body: SlotTitle, a: Actor = Depends(need("sc
     with _lock:
         p = _load(pid)
         _find_slot(p, sid)["title"] = body.title.strip()
-        store.put_doc("projects", pid, p)
+        save_project(p)
     return view(p, a)
 
 
@@ -1009,7 +1236,7 @@ def share(pid: str, body: ShareBody, a: Actor = Depends(need("scripts"))):
             p.setdefault("comments", []).append({"id": new_id("m"), "slot_id": "", "option_id": "", "kind": "note",
                                                  "text": body.message.strip(), "author": a.name,
                                                  "role": a.role, "at": utcnow(), "internal": False})
-        store.put_doc("projects", pid, p)
+        save_project(p)
     return view(p, a)
 
 
@@ -1025,7 +1252,8 @@ def _approve(p: dict, s: dict, o: dict, a: Actor, how: str):
     s["production"] = {"status": "ready", "assignees": [], "due": p.get("due_date", ""), "delivery_link": "",
                        "notes": "", "updated_at": utcnow(), "history": [{"at": utcnow(), "status": "ready", "who": a.name}]}
     _log(p, a, f"{how} {o['label']} (v{o['version']}) for {s['title']}")
-    _send_handoff(handoff_payload(p, s))
+    s["handoff"] = {"status": "pending" if tracker_connected() else "queued", "at": utcnow(), "error": ""}
+    p.setdefault("_handoffs", []).append(handoff_payload(p, s))
 
 
 @router.post("/projects/{pid}/slots/{sid}/options/{oid}/approve-internal")
@@ -1040,7 +1268,7 @@ def approve_internal(pid: str, sid: str, oid: str, a: Actor = Depends(need("scri
         o = _find_option(s, oid)
         _approve(p, s, o, a, "marked as approved (outside the desk)")
         _derive(p)
-        store.put_doc("projects", pid, p)
+        save_project(p)
     return view(p, a)
 
 
@@ -1099,7 +1327,7 @@ def feedback(pid: str, sid: str, body: FeedbackBody, a: Actor = Depends(actor)):
                 "option_label": o["label"] if o else "", "version": o["version"] if o else None})
         _derive(p)
         p["updated_at"] = utcnow()
-        store.put_doc("projects", pid, p)
+        save_project(p)
     return view(p, a)
 
 
@@ -1139,7 +1367,7 @@ def update_production(pid: str, sid: str, body: ProductionBody, a: Actor = Depen
         pr.update(status=status, assignees=body.assignees, due=body.due, delivery_link=body.delivery_link.strip(),
                   notes=body.notes, updated_at=utcnow())
         _derive(p)
-        store.put_doc("projects", pid, p)
+        save_project(p)
     return view(p, a)
 
 
@@ -1160,5 +1388,5 @@ def project_comment(pid: str, body: CommentBody, a: Actor = Depends(actor)):
                                              "text": body.text.strip(), "author": a.name, "role": a.role,
                                              "at": utcnow(), "internal": body.internal and a.role != "client"})
         p["updated_at"] = utcnow()
-        store.put_doc("projects", pid, p)
+        save_project(p)
     return view(p, a)

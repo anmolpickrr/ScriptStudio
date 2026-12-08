@@ -151,7 +151,7 @@ function BriefTab({ p, setP, run }: { p: Project; setP: (p: Project) => void; ru
         {(meta.title !== p.title || meta.due_date !== p.due_date) &&
           <button className="btn sm primary" style={{ marginTop: 14 }} onClick={() => run(() => desk.put<Project>(`/projects/${p.id}`, { title: meta.title, due_date: meta.due_date }), "Saved")}><Icon.save /> Save</button>}
       </section>
-      <BriefForm cat={catalog} t={t} brief={brief} onChange={setBrief} saving={saving}
+      <BriefForm cat={catalog} t={t} tier={meta.tier} brief={brief} onChange={setBrief} saving={saving}
         footer={
           <div className="submitbar card">
             {isDraft ? (<>

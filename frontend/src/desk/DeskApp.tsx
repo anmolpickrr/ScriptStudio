@@ -4,8 +4,9 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ErrorBoundary, Icon, IstTime, Menu, PageSkeleton, Spinner, ThemeButton, useToast } from "../components/ui";
 import logoUrl from "../assets/logo.svg";
-import { can, Catalog, desk, getToken, Me, ROLE_LABEL, setToken } from "./api";
-import Overview from "./pages/Overview";
+import { can, Catalog, desk, getToken, Me, OrderPage, ROLE_LABEL, setToken } from "./api";
+import Orders from "./pages/Orders";
+import Reports, { ActivityPage } from "./pages/Reports";
 import NewBrief from "./pages/NewBrief";
 import ProjectPage from "./pages/ProjectPage";
 import ProductionBoard from "./pages/ProductionBoard";
@@ -63,36 +64,85 @@ export default function DeskApp() {
   );
 }
 
+type NavItem = { to: string; label: string; icon: React.ReactNode; end?: boolean; badge?: number };
+
 function Shell() {
   const { me, signOut } = useDesk();
   const loc = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
-  const nav = me.role === "client"
-    ? [{ to: "/desk", label: "Projects", icon: <Icon.home />, end: true }]
+  // live counts for the sidebar badges (one indexed query, refreshed on navigation and every minute)
+  const [counts, setCounts] = useState<OrderPage["counts"]>({});
+  const [mineCounts, setMineCounts] = useState<OrderPage["counts"]>({});
+  useEffect(() => {
+    if (me.role === "client") return;
+    const get = () => {
+      desk.get<OrderPage>("/orders?size=1").then((d) => setCounts(d.counts)).catch(() => {});
+      if (me.role === "kam") desk.get<OrderPage>("/orders?size=1&mine=true").then((d) => setMineCounts(d.counts)).catch(() => {});
+    };
+    get(); const t = setInterval(get, 60_000); return () => clearInterval(t);
+  }, [loc.pathname, me.role]);
+  const c = (o: OrderPage["counts"], ...k: (keyof OrderPage["counts"])[]) => k.reduce((a, x) => a + (o[x] || 0), 0);
+  const myBadge = me.role === "kam" ? c(mineCounts, "draft", "needs_info", "changes") : me.role === "writer" ? c(counts, "scripting", "changes")
+    : me.role === "production" ? c(counts, "ready") : c(counts, "needs_info", "scripting", "changes", "ready");
+  const groups: [string, NavItem[]][] = me.role === "client"
+    ? [["", [{ to: "/desk", label: "Projects", icon: <Icon.home />, end: true }]]]
     : [
-        { to: "/desk", label: "Dashboard", icon: <Icon.home />, end: true },
-        ...(can(me, "production") || can(me, "scripts") ? [{ to: "/desk/production", label: "Production", icon: <Icon.board />, end: false }] : []),
-        ...(can(me, "clients") ? [{ to: "/desk/clients", label: "Clients", icon: <Icon.star />, end: false }] : []),
-        ...(can(me, "people") ? [{ to: "/desk/people", label: "People", icon: <Icon.user />, end: false }] : []),
+        ["Workspace", [
+          { to: "/desk/my", label: "My work", icon: <Icon.inbox />, badge: myBadge },
+          { to: "/desk", label: "Orders", icon: <Icon.grid />, end: true },
+          ...(can(me, "production") || can(me, "scripts") ? [{ to: "/desk/production", label: "Production", icon: <Icon.board />, badge: c(counts, "ready") }] : []),
+        ]],
+        ["Insights", [
+          { to: "/desk/reports", label: "Reports", icon: <Icon.chart /> },
+          ...(can(me, "clients") ? [{ to: "/desk/clients", label: "Clients", icon: <Icon.star /> }] : []),
+        ]],
+        ...(can(me, "people") ? [["Admin", [
+          { to: "/desk/people", label: "People & access", icon: <Icon.shield /> },
+          { to: "/desk/activity", label: "Activity", icon: <Icon.pulse /> },
+        ]] as [string, NavItem[]]] : []),
       ];
+  const flat = groups.flatMap(([, g]) => g);
+  const side = me.role !== "client";
+  const account = (
+    <Menu trigger={(toggle) => <button className="circle-btn avatar" onClick={toggle} aria-label="Account" title={me.name}><Icon.user /></button>}>
+      {(close) => (<>
+        <div className="menu-head"><b>{me.name}</b><small>{ROLE_LABEL[me.role]}{me.email ? ` · ${me.email}` : ""}</small></div>
+        {flat.filter((n) => ["/desk/clients", "/desk/people", "/desk/activity"].includes(n.to)).map((n) => <NavLink key={n.to} to={n.to} onClick={close} className="menu-nav">{n.label}</NavLink>)}
+        {me.role !== "client" && <a href={`${import.meta.env.BASE_URL}`} onClick={close}>Open ScriptStudio<small>The AI script writer</small></a>}
+        <button onClick={() => { close(); signOut(); }}>Sign out</button>
+      </>)}
+    </Menu>
+  );
   return (
-    <div className="app shell desk">
+    <div className={`app shell desk ${side ? "has-side" : ""}`}>
+      {side && (
+        <aside className="dside" aria-label="Brief Desk">
+          <NavLink className="dside-brand" to="/desk" aria-label="Brief Desk home"><img src={logoUrl} alt="ScriptStudio by fastrr" /><span>Brief Desk</span></NavLink>
+          <nav className="dside-nav">
+            {groups.map(([label, items]) => (
+              <div key={label} className="dside-group">
+                {label && <span className="dside-label">{label}</span>}
+                {items.map((n) => <NavLink key={n.to} to={n.to} end={n.end}>{n.icon}<span className="grow">{n.label}</span>{n.badge ? <span className="dside-badge">{n.badge > 999 ? "999+" : n.badge}</span> : null}</NavLink>)}
+              </div>
+            ))}
+          </nav>
+          <div className="dside-me">
+            <span className="dside-av" aria-hidden>{me.name.slice(0, 1).toUpperCase()}</span>
+            <span className="grow"><b>{me.name}</b><small>{me.owner ? "Main admin" : ROLE_LABEL[me.role]}</small></span>
+            <button className="btn ghost icon sm" onClick={signOut} aria-label="Sign out" title="Sign out"><Icon.back /></button>
+          </div>
+        </aside>
+      )}
       <header className="topnav">
         <span className="logo-chip"><NavLink className="brand small" to="/desk" aria-label="Brief Desk home"><img src={logoUrl} alt="ScriptStudio by fastrr" /></NavLink></span>
         <span className="desk-tag">Brief Desk</span>
         <nav className="icon-nav desk-nav" aria-label="Brief Desk navigation">
-          {nav.map((n) => <NavLink key={n.to} to={n.to} end={n.end} title={n.label}>{n.icon}<span>{n.label}</span></NavLink>)}
+          {flat.slice(0, 5).map((n) => <NavLink key={n.to} to={n.to} end={n.end} title={n.label}>{n.icon}<span>{n.label}</span></NavLink>)}
         </nav>
         <div className="nav-right">
           <IstTime />
           <ThemeButton />
-          <Menu trigger={(toggle) => <button className="circle-btn avatar" onClick={toggle} aria-label="Account" title={me.name}><Icon.user /></button>}>
-            {(close) => (<>
-              <div className="menu-head"><b>{me.name}</b><small>{ROLE_LABEL[me.role]}{me.email ? ` · ${me.email}` : ""}</small></div>
-              {me.role !== "client" && <a href={`${import.meta.env.BASE_URL}`} onClick={close}>Open ScriptStudio<small>The AI script writer</small></a>}
-              <button onClick={() => { close(); signOut(); }}>Sign out</button>
-            </>)}
-          </Menu>
+          {account}
           {can(me, "briefs") && <NavLink to="/desk/briefs/new" className="btn primary nav-new"><Icon.plus /> <span>New brief</span></NavLink>}
         </div>
       </header>
@@ -104,12 +154,15 @@ function Shell() {
                 <Route index element={<ClientHome />} />
                 <Route path="p/:id" element={<ClientProject />} />
               </>) : (<>
-                <Route index element={<Overview />} />
+                <Route index element={<Orders />} />
+                <Route path="my" element={<Orders preset="my" />} />
                 {can(me, "briefs") && <Route path="briefs/new" element={<NewBrief />} />}
                 <Route path="p/:id" element={<ProjectPage />} />
+                <Route path="reports" element={<Reports />} />
                 {can(me, "clients") && <Route path="clients" element={<Clients />} />}
                 {(can(me, "production") || can(me, "scripts")) && <Route path="production" element={<ProductionBoard />} />}
                 {can(me, "people") && <Route path="people" element={<People />} />}
+                {can(me, "people") && <Route path="activity" element={<ActivityPage />} />}
               </>)}
               <Route path="*" element={<Navigate to="/desk" replace />} />
             </Routes>
@@ -117,7 +170,7 @@ function Shell() {
         </ErrorBoundary>
       </main>
       <nav className="tabbar" aria-label="Brief Desk navigation">
-        {nav.map((n) => <NavLink key={n.to} to={n.to} end={n.end}>{n.icon}<span>{n.label}</span></NavLink>)}
+        {(side ? [flat[0], flat[1], ...flat.slice(2).filter((n) => n.to === "/desk/production" || n.to === "/desk/reports")].slice(0, 4) : flat).map((n) => <NavLink key={n.to} to={n.to} end={n.end}>{n.icon}<span>{n.label}</span></NavLink>)}
         {can(me, "briefs") && <NavLink to="/desk/briefs/new" className="tab-new" aria-label="New brief"><Icon.plus /></NavLink>}
       </nav>
     </div>

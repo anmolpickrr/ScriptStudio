@@ -1,4 +1,6 @@
 """Brief Desk: roles, brief validation, script options, client approval and production, end to end."""
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -20,9 +22,24 @@ UGC_BRIEF = {
 }
 
 
-@pytest.fixture
-def c(tmp_path, monkeypatch):
-    monkeypatch.setattr(store_mod, "_store", store_mod.LocalStore(tmp_path))
+PG = os.environ.get("TEST_DATABASE_URL")
+_pg = {}
+
+
+@pytest.fixture(params=["local", "postgres"])
+def c(request, tmp_path, monkeypatch):
+    if request.param == "postgres":
+        if not PG:
+            pytest.skip("TEST_DATABASE_URL not set")
+        st = _pg.get("s") or _pg.setdefault("s", store_mod.PostgresStore(PG))
+        from app.desk.index import get_index
+        with st.pool.connection() as conn:
+            conn.execute("DELETE FROM sw_docs WHERE collection LIKE 'desk_%'")
+        idx = get_index(st)
+        idx._exec("DELETE FROM desk_orders"); idx._exec("DELETE FROM desk_events")
+        monkeypatch.setattr(store_mod, "_store", st)
+    else:
+        monkeypatch.setattr(store_mod, "_store", store_mod.LocalStore(tmp_path))
     monkeypatch.setattr(settings, "admin_passcode", "letmein")
     return TestClient(app)
 
@@ -250,3 +267,45 @@ def test_smart_brief_duplicate_roles_invites_and_owner(c, monkeypatch):
     assert call(c, "POST", "/clients", wt, json={"name": "Nope"}).status_code == 403
     assert call(c, "POST", f"/projects/{p['id']}/duplicate", wt, json={"copies": 1}).status_code == 403
     assert ok(call(c, "GET", "/me", wt))["perms"] == ["scripts"]
+
+
+def test_orders_index_bulk_reports_and_platform_sync(c):
+    t = ok(call(c, "POST", "/auth/setup", json={"passcode": "letmein", "name": "A", "email": "a@x.com", "password": "password123"}))["token"]
+    cl = ok(call(c, "POST", "/clients", t, json={"name": "Brand One", "contact_name": "Priya"}))
+    cl2 = ok(call(c, "POST", "/clients", t, json={"name": "Brand Two"}))
+    # platform and format stay in step with the type and package
+    p = ok(call(c, "POST", "/projects", t, json={"client_id": cl["id"], "creative_type": "ai_ugc", "tier": "quick"}))
+    p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"platforms": "YouTube", "sizes": "16:9 (Landscape)"}}))
+    assert p["brief"]["platforms"] == "Meta (Instagram + Facebook)" and p["brief"]["sizes"] == "9:16 (Reel / Story)"  # YouTube needs the Studio Cut
+    p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"tier": "studio", "brief": {"platforms": "YouTube"}}))
+    assert p["brief"]["platforms"] == "YouTube" and p["brief"]["sizes"] == "16:9 (Landscape)"  # only one fits: picked
+    p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"platforms": "YouTube Shorts", "sizes": "16:9 (Landscape)"}}))
+    assert p["brief"]["sizes"] == "9:16 (Reel / Story)"
+    ids = [p["id"]] + [ok(call(c, "POST", "/projects", t, json={"client_id": cl2["id"], "creative_type": "static",
+                                                                  "brief": {"product_name": f"Mug {i}"}}))["id"] for i in range(4)]
+    # paged, searched, counted in the index
+    r = ok(call(c, "GET", "/orders?size=2&page=2", t))
+    assert r["total"] == 5 and len(r["items"]) == 2 and r["counts"]["draft"] == 5
+    assert ok(call(c, "GET", "/orders?q=mug 3", t))["total"] == 1
+    assert ok(call(c, "GET", "/orders?q=brand two", t))["total"] == 4
+    assert ok(call(c, "GET", f"/orders?client={cl['id']}", t))["total"] == 1
+    # bulk: due date on three, duplicate one, delete two; each order reported
+    b = ok(call(c, "POST", "/orders/bulk", t, json={"ids": ids[1:4], "action": "set_due", "value": "2026-12-31"}))
+    assert len(b["done"]) == 3 and ok(call(c, "GET", "/orders?due=none", t))["total"] == 2
+    b = ok(call(c, "POST", "/orders/bulk", t, json={"ids": ids[:2], "action": "submit"}))
+    assert len(b["skipped"]) == 2 and "required" in b["skipped"][0]["reason"]
+    ok(call(c, "POST", "/orders/bulk", t, json={"ids": [ids[4]], "action": "duplicate"}))
+    ok(call(c, "POST", "/orders/bulk", t, json={"ids": ids[3:5], "action": "delete"}))
+    assert ok(call(c, "GET", "/orders", t))["total"] == 4
+    # renaming a client updates the list and search
+    ok(call(c, "PUT", f"/clients/{cl2['id']}", t, json={"name": "Brand Renamed"}))
+    assert ok(call(c, "GET", "/orders?q=renamed", t))["total"] == 3
+    # activity feed and reports come from the same data
+    acts = ok(call(c, "GET", "/activity?limit=100", t))
+    assert any("set the delivery date" in x["text"] for x in acts)
+    rep = ok(call(c, "GET", "/reports?days=30", t))
+    assert sum(x["n"] for x in rep["per_day"]["requested"]) == 4 and rep["stages"]["draft"] == 4
+    csv = call(c, "GET", "/orders.csv", t)
+    assert csv.status_code == 200 and csv.text.count("\n") == 5
+    # the index can be rebuilt from the documents at any time
+    assert ok(call(c, "POST", "/admin/reindex", t))["orders"] >= 6

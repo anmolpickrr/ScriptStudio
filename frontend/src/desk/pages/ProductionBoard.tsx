@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Icon, Modal, PageSkeleton, Spinner, useToast } from "../../components/ui";
-import { desk, fmtDate, overdue, PROD_LABEL, PROD_ORDER, ProdStatus, Project, Slot, TeamMember, can } from "../api";
+import { Icon, Modal, PageSkeleton, Spinner, timeAgo, useToast } from "../../components/ui";
+import { desk, fmtDate, overdue, PROD_LABEL, PROD_ORDER, ProdStatus, Project, Slot, TeamMember, can, OrderPage } from "../api";
 import { useDesk } from "../DeskApp";
 import { BriefView, Empty, OptionDoc, Pill, typeOf } from "../components";
 
@@ -59,19 +59,23 @@ export default function ProductionBoard() {
   const [who, setWho] = useState("");
   const [open, setOpen] = useState<Card | null>(null);
   const [showDone, setShowDone] = useState(false);
-  useEffect(() => { desk.get<Project[]>("/projects").then(setProjects); desk.get<TeamMember[]>("/team").then(setTeam); }, []);
+  const [counts, setCounts] = useState<OrderPage["counts"]>({});
+  useEffect(() => {
+    desk.get<Project[]>(`/projects?stages=ready,production${showDone ? ",delivered" : ""}&limit=500`).then(setProjects);
+  }, [showDone]);
+  useEffect(() => { desk.get<TeamMember[]>("/team").then(setTeam); desk.get<OrderPage>("/orders?size=1").then((d) => setCounts(d.counts)).catch(() => {}); }, []);
   const cards = useMemo(() => (projects || []).flatMap((p) => p.slots.filter((s) => s.status === "approved" && s.production).map((s) => ({ p, s })))
     .filter((c) => !who || (who === "none" ? !c.s.production!.assignees?.length : c.s.production!.assignees?.includes(who))), [projects, who]);
   if (!projects) return <PageSkeleton />;
-  const pending = projects.reduce((a, p) => a + p.summary.client_review, 0);
-  const revisions = projects.reduce((a, p) => a + p.summary.changes_requested, 0);
+  const pending = counts.review || 0;
+  const revisions = counts.changes || 0;
   const names = Object.fromEntries(team.map((m) => [m.id, m.name]));
   const cols = PROD_ORDER.filter((c) => showDone || c !== "delivered");
   const replace = (np: Project) => { setProjects((ps) => ps!.map((x) => x.id === np.id ? { ...np, client_name: x.client_name, kam_name: x.kam_name } : x)); setOpen((o) => o && { p: np, s: np.slots.find((s) => s.id === o.s.id)! }); };
   return (
     <>
       <div className="page-head"><div className="grow"><div className="eyebrow">Production</div><h1>Production</h1>
-        <p>Approved scripts, ready for your team. {pending + revisions > 0 ? `Still with clients: ${pending} pending approval, ${revisions} revisions required.` : "Nothing is waiting on clients right now."}</p></div>
+        <p>Approved scripts, ready for your team. {pending + revisions > 0 ? `Still with clients: ${pending} order${pending === 1 ? "" : "s"} awaiting approval, ${revisions} with revisions.` : "Nothing is waiting on clients right now."}</p></div>
         <div className="row">
           <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Filter by team member" style={{ width: 200 }}>
             <option value="">Whole team</option><option value="none">Unassigned</option>{team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
@@ -79,6 +83,8 @@ export default function ProductionBoard() {
           <label className="row small"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show delivered</label>
         </div>
       </div>
+      <div className="prod-layout">
+      <div className="prod-main">
       {cards.length === 0 && !who ? <Empty title="Nothing approved yet" icon={<Icon.board />}><p>When a client approves a script, it shows up here under Ready for production.</p></Empty> : (
         <div className="kanban" style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(240px, 1fr))` }}>
           {cols.map((col) => {
@@ -107,6 +113,9 @@ export default function ProductionBoard() {
           })}
         </div>
       )}
+      </div>
+      <HandoffQueue projects={projects} onChanged={replace} onOpen={(c) => setOpen(c)} />
+      </div>
       {open && <Modal wide title={`${open.p.client_name} · ${open.s.title}`} onClose={() => setOpen(null)} actions={<><Link className="btn ghost" to={`/desk/p/${open.p.id}`}>Open project</Link><button className="btn" onClick={() => setOpen(null)}>Close</button></>}>
         <ProdEditor p={open.p} slot={open.s} team={team} onSaved={replace} key={open.s.id + open.s.production!.updated_at} />
         <div className="grid2 top" style={{ marginTop: 14 }}>
@@ -115,5 +124,39 @@ export default function ProductionBoard() {
         </div>
       </Modal>}
     </>
+  );
+}
+
+const HANDOFF: Record<string, [string, string]> = {
+  queued: ["k_note", "Waiting for Tracker"], pending: ["client_review", "Sending"], sent: ["o_approved", "In Tracker"], failed: ["changes_requested", "Not sent"],
+};
+
+/** Approved scripts, newest first, with whether each has reached the Tracker. */
+function HandoffQueue({ projects, onChanged, onOpen }: { projects: Project[]; onChanged: (p: Project) => void; onOpen: (c: Card) => void }) {
+  const { me } = useDesk();
+  const toast = useToast();
+  const items = projects.flatMap((p) => p.slots.filter((s) => s.status === "approved").map((s) => ({ p, s })))
+    .sort((a, b) => (b.s.approved_at || "").localeCompare(a.s.approved_at || "")).slice(0, 40);
+  const queued = items.filter((x) => (x.s.handoff?.status || "queued") === "queued").length;
+  const resend = async (p: Project, sid: string) => {
+    try { onChanged(await desk.post<Project>(`/projects/${p.id}/slots/${sid}/handoff`)); toast("Sending to the Tracker", "ok"); } catch (e) { toast((e as Error).message, "error"); }
+  };
+  return (
+    <aside className="card hq" aria-label="Approved scripts">
+      <div className="sec-row"><h3>Approved scripts</h3><span className="badge count">{items.length}</span></div>
+      {queued > 0 && <p className="hint">The Tracker isn't connected yet, so {queued === items.length ? "these wait" : `${queued} wait`} here and go out automatically once it is. Nothing needs re-typing.</p>}
+      {items.length === 0 ? <p className="muted small">Approved scripts appear here the moment a client says yes.</p> : (
+        <ul className="hq-list">{items.map(({ p, s }) => {
+          const h = HANDOFF[s.handoff?.status || "queued"];
+          return (
+            <li key={s.id}>
+              <button className="hq-item" onClick={() => onOpen({ p, s })}><b>{p.client_name}</b><span>{p.title} · {s.title}</span><small className="muted">Approved {timeAgo(s.approved_at)} by {s.approved_by}</small></button>
+              <div className="row" style={{ gap: 6 }}><Pill k={h[0]}>{h[1]}</Pill>
+                {s.handoff?.status === "failed" && can(me, "production") && <button className="linkbtn small" onClick={() => resend(p, s.id)} title={s.handoff.error}>Resend</button>}</div>
+            </li>
+          );
+        })}</ul>
+      )}
+    </aside>
   );
 }

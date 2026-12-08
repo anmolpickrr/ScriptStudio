@@ -10,8 +10,20 @@ Field types: text, textarea, url, urls (list of links), select, multi, number, d
 """
 from __future__ import annotations
 
-PLATFORMS = ["Meta (Instagram + Facebook)", "Instagram only", "Facebook only", "YouTube Shorts", "YouTube",
-             "Google Ads", "Amazon / Marketplace", "Website / D2C store", "WhatsApp", "Other"]
+# Which formats each platform takes. A type then narrows the platforms (and a package can add one, e.g. YouTube for
+# the Studio Cut), and the format list follows the chosen platform, so the two can never disagree.
+PLATFORM_FORMATS = {
+    "Meta (Instagram + Facebook)": ["9:16 (Reel / Story)", "4:5 (Feed portrait)", "1:1 (Square)"],
+    "Instagram only": ["9:16 (Reel / Story)", "4:5 (Feed portrait)", "1:1 (Square)"],
+    "Facebook only": ["4:5 (Feed portrait)", "1:1 (Square)", "9:16 (Reel / Story)"],
+    "YouTube Shorts": ["9:16 (Reel / Story)"],
+    "YouTube": ["16:9 (Landscape)"],
+    "Google Ads": ["1:1 (Square)", "4:5 (Feed portrait)", "16:9 (Landscape)"],
+    "Amazon / Marketplace": ["1:1 (Square)"],
+    "Website / D2C store": ["16:9 (Landscape)", "1:1 (Square)", "4:5 (Feed portrait)"],
+    "WhatsApp": ["9:16 (Reel / Story)", "1:1 (Square)"],
+}
+PLATFORMS = list(PLATFORM_FORMATS)
 LANGUAGES = ["Hindi", "English", "Hinglish", "Other"]
 SIZES = ["9:16 (Reel / Story)", "4:5 (Feed portrait)", "1:1 (Square)", "16:9 (Landscape)"]
 ANGLES = ["Front", "Back", "Left side", "Right side", "Top", "Bottom", "Close-up of label / texture",
@@ -55,9 +67,18 @@ COMMON_TOP = [
     f("product_details_locked", "Product details that must not change", "text", False, "assets",
       placeholder="e.g. label text, cap colour, bottle shape"),
 
-    f("platforms", "Platform(s)", "multi", True, "format", options=PLATFORMS),
-    f("sizes", "Format", "select", True, "format", options=SIZES),
 ]
+
+
+def format_fields(platforms: list[str], formats: list[str], tier_options: dict | None = None) -> list[dict]:
+    """One platform and one format; the format choices follow the platform (and the type's allowed formats)."""
+    return [
+        f("platforms", "Platform", "select", True, "format", options=platforms, tier_options=tier_options or {},
+          default=platforms[0]),
+        f("sizes", "Format", "select", True, "format", options=formats, depends_on="platforms",
+          option_map={p: [x for x in PLATFORM_FORMATS[p] if x in formats] for p in platforms},
+          help="Only the formats that suit the chosen platform are shown."),
+    ]
 
 COMMON_BOTTOM = [
     f("key_highlights", "Key highlights / USPs", "textarea", True, "messaging",
@@ -109,6 +130,8 @@ TYPES: dict[str, dict] = {
         ],
         "defaults": {"sizes": "9:16 (Reel / Story)"}, "fixed": {"file_format": "MP4"},
         "fields": [
+            *format_fields(["Meta (Instagram + Facebook)", "Instagram only", "Facebook only", "YouTube Shorts", "WhatsApp", "YouTube"],
+                           ["9:16 (Reel / Story)", "4:5 (Feed portrait)", "16:9 (Landscape)"], {"YouTube": ["studio"]}),
             f("vo_style", "Delivery style", "select", True, "creative",
               options=["Model lip-sync (talks to camera)", "Narration (background VO)", "Mix of both", "No VO (music + text)"]),
             *LANGUAGE_FIELDS,
@@ -131,6 +154,8 @@ TYPES: dict[str, dict] = {
         "tiers": [],
         "defaults": {"sizes": "4:5 (Feed portrait)"},
         "fields": [
+            *format_fields(["Meta (Instagram + Facebook)", "Instagram only", "Facebook only", "Google Ads",
+                            "Amazon / Marketplace", "Website / D2C store", "WhatsApp"], SIZES),
             f("file_format", "File format", "select", True, "format", options=["JPG", "PNG"], default="JPG"),
             f("headline", "Main headline / hook", "text", False, "creative", placeholder='"New Pillow. Same Sleep Struggle?"'),
             f("layout_idea", "Layout idea", "select", False, "creative",
@@ -148,6 +173,7 @@ TYPES: dict[str, dict] = {
         "tiers": [],
         "defaults": {"sizes": "1:1 (Square)"},
         "fields": [
+            *format_fields(["Meta (Instagram + Facebook)", "Instagram only", "Facebook only"], ["1:1 (Square)", "4:5 (Feed portrait)"]),
             f("slides", "Slides per carousel", "number", True, "format", min=2, max=10),
             f("file_format", "File format", "select", True, "format", options=["JPG", "PNG"], default="JPG"),
             f("story_flow", "Story flow across slides", "textarea", False, "creative",
@@ -164,10 +190,10 @@ TYPES: dict[str, dict] = {
         "tiers": [{"id": "standard", "label": "Standard"}, {"id": "premium", "label": "Premium"}],
         "defaults": {"sizes": "1:1 (Square)"}, "fixed": {"file_format": "MP4"},
         "fields": [
+            *format_fields(["Meta (Instagram + Facebook)", "Amazon / Marketplace", "Website / D2C store", "Instagram only"],
+                           ["1:1 (Square)", "4:5 (Feed portrait)", "9:16 (Reel / Story)"]),
             f("skus", "SKUs / variants to cover", "textarea", True, "creative",
               placeholder="One per line: name, colour/size, SKU code", help="Each SKU is usually one deliverable."),
-            f("catalogue_use", "Where the catalogue runs", "multi", True, "creative",
-              options=["Meta catalogue ads", "Amazon", "Flipkart", "Myntra / Nykaa", "Website PDP", "Other"]),
             f("background", "Background", "select", True, "creative",
               options=["Plain white", "Brand colour", "Lifestyle scene", "Gradient", "Transparent"]),
             f("rotation", "Rotation / motion", "select", False, "creative",
@@ -231,9 +257,25 @@ def defaults(ctype: str) -> dict:
     return {**out, **TYPES[ctype].get("defaults", {})}
 
 
+def options_for(fd: dict, tier: str, brief: dict) -> list[str]:
+    """The choices a select offers right now: narrowed by package (tier_options) and by another field (option_map)."""
+    opts = [o for o in fd.get("options", []) if o not in (fd.get("tier_options") or {}) or tier in fd["tier_options"][o]]
+    if fd.get("option_map"):
+        opts = [o for o in fd["option_map"].get(brief.get(fd["depends_on"], ""), []) if o in opts]
+    return opts
+
+
 def derive(ctype: str, tier: str, brief: dict) -> dict:
-    """Fill the automatic values: fixed specs, duration from the package and voice from the model."""
+    """Fill the automatic values: fixed specs, duration from the package, voice from the model, and a platform and
+    format that fit each other, the type and the package."""
     b = {**brief, **specs(ctype, tier)}
+    for fd in type_fields(ctype):
+        if fd["type"] == "select" and (fd.get("option_map") or fd.get("tier_options")):
+            opts = options_for(fd, tier, b)
+            cur = b.get(fd["key"])
+            if isinstance(cur, list):
+                cur = cur[0] if cur else ""
+            b[fd["key"]] = cur if cur in opts else (opts[0] if len(opts) == 1 or (cur and opts) else "")
     if b.get("model_needed") == "Yes" and b.get("model_gender") and any(fd["key"] == "voice" for fd in type_fields(ctype)):
         b["voice"] = b["model_gender"]
     return b

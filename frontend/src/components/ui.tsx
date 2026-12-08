@@ -235,6 +235,13 @@ export const Icon = {
   info: () => <svg viewBox="0 0 24 24" {...P} width="18" height="18"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>,
   clock: () => <svg viewBox="0 0 24 24" {...P} width="16" height="16"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>,
   frame: () => <svg viewBox="0 0 24 24" {...P} width="16" height="16"><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h16" /></svg>,
+  chart: () => <svg viewBox="0 0 24 24" {...P} width="18" height="18"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>,
+  pulse: () => <svg viewBox="0 0 24 24" {...P} width="18" height="18"><path d="M3 12h4l3 8 4-16 3 8h4" /></svg>,
+  inbox: () => <svg viewBox="0 0 24 24" {...P} width="18" height="18"><path d="M4 13l2.5-8h11L20 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" /><path d="M4 13h5l1 2h4l1-2h5" /></svg>,
+  grid: () => <svg viewBox="0 0 24 24" {...P} width="18" height="18"><rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="3" width="8" height="8" rx="1.5" /><rect x="3" y="13" width="8" height="8" rx="1.5" /><rect x="13" y="13" width="8" height="8" rx="1.5" /></svg>,
+  sort: () => <svg viewBox="0 0 24 24" {...P} width="14" height="14"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4" /></svg>,
+  close: () => <svg viewBox="0 0 24 24" {...P} width="18" height="18"><path d="M6 6l12 12M18 6 6 18" /></svg>,
+  download: () => <svg viewBox="0 0 24 24" {...P} width="16" height="16"><path d="M12 4v12M7 11l5 5 5-5M4 20h16" /></svg>,
 };
 
 // ---------------------------------------------------------------- media query hook

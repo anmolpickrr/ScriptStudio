@@ -51,7 +51,23 @@ export type FieldType = "text" | "textarea" | "url" | "urls" | "select" | "multi
 export interface Field {
   key: string; label: string; type: FieldType; required: boolean; section: string; options?: string[];
   help?: string; placeholder?: string; asset?: boolean; min?: number; max?: number; show_if?: Record<string, string[]>;
-  audio?: boolean; default?: string;
+  audio?: boolean; default?: string; tier_options?: Record<string, string[]>; depends_on?: string; option_map?: Record<string, string[]>;
+}
+/** A select's choices right now: narrowed by package and by the field it depends on (same rule as the server). */
+export function optionsFor(f: Field, tier: string, brief: Record<string, unknown>): string[] {
+  let o = (f.options || []).filter((x) => !f.tier_options?.[x] || f.tier_options[x].includes(tier));
+  if (f.option_map && f.depends_on) { const m = f.option_map[String(brief[f.depends_on] ?? "")] || []; o = m.filter((x) => o.includes(x)); }
+  return o;
+}
+/** Keeps dependent choices valid after a change (a format that no longer fits the platform is replaced). */
+export function fixDependents(t: CType, tier: string, brief: Record<string, unknown>) {
+  const b = { ...brief };
+  for (const f of t.fields) {
+    if (f.type !== "select" || !(f.option_map || f.tier_options)) continue;
+    const o = optionsFor(f, tier, b), cur = String(b[f.key] ?? "");
+    if (!o.includes(cur)) b[f.key] = o.length === 1 || cur ? o[0] || "" : "";
+  }
+  return b;
 }
 export interface Tier { id: string; label: string; max_sec?: number; script_approval?: boolean; hooks?: number; revisions?: number; tat?: string }
 export interface CType { id: string; label: string; short: string; kind: string; unit: string; scene_label: string; desc: string; tiers: Tier[]; fields: Field[] }
@@ -68,7 +84,8 @@ export interface Option {
 export type ProdStatus = "ready" | "assigned" | "in_progress" | "internal_review" | "delivered";
 export interface Production { status: ProdStatus; assignees?: string[]; due: string; delivery_link: string; notes?: string; updated_at?: string }
 export type SlotStatus = "scripting" | "client_review" | "changes_requested" | "approved";
-export interface Slot { id: string; n: number; title: string; status: SlotStatus; options: Option[]; approved_option: string; approved_at: string; approved_by: string; production: Production | null }
+export interface Handoff { status: "queued" | "pending" | "sent" | "failed"; at: string; error?: string }
+export interface Slot { handoff?: Handoff; id: string; n: number; title: string; status: SlotStatus; options: Option[]; approved_option: string; approved_at: string; approved_by: string; production: Production | null }
 export interface Comment { id: string; slot_id: string; option_id: string; kind: string; text: string; author: string; role: Role; at: string; internal: boolean; option_label?: string; version?: number }
 export interface Activity { at: string; who: string; role: Role; text: string }
 export interface Summary { scripting: number; client_review: number; changes_requested: number; approved: number; in_production: number; delivered: number; total: number; missing: number }
@@ -124,3 +141,18 @@ export function missingOf(t: CType, brief: Record<string, unknown>) {
   return t.fields.filter((f) => f.required && visibleField(f, brief) && !(f.audio && brief[`${f.key}_audio`])
     && (f.type === "toggle" ? brief[f.key] === undefined || brief[f.key] === null : isEmpty(brief[f.key])));
 }
+
+// ------------------------------------------------------------------ orders (indexed list)
+export type Stage = "draft" | "needs_info" | "scripting" | "review" | "changes" | "ready" | "production" | "delivered";
+export const STAGES: Stage[] = ["draft", "needs_info", "scripting", "review", "changes", "ready", "production", "delivered"];
+export const STAGE_LABEL: Record<Stage, string> = { draft: "Draft", needs_info: "Needs details", scripting: "Scripting", review: "With client", changes: "Revisions", ready: "Ready for production", production: "In production", delivered: "Delivered" };
+/** Pill colour key for each stage (matches the status colours used everywhere else). */
+export const STAGE_KEY: Record<Stage, string> = { draft: "draft", needs_info: "needs_info", scripting: "scripting", review: "client_review", changes: "changes_requested", ready: "p_ready", production: "p_in", delivered: "p_delivered" };
+export interface OrderRow {
+  id: string; client_id: string; client_name: string; kam_id?: string; kam_name?: string; title: string; product: string;
+  creative_type: string; tier: string; status: ProjectStatus; stage: Stage; due_date: string; created_at: string; updated_at: string;
+  submitted_at: string; approved_at: string; delivered_at: string; total: number; n_approved: number; n_delivered: number;
+  n_review: number; n_changes: number; revisions: number; handoff?: string;
+}
+export interface OrderPage { items: OrderRow[]; total: number; page: number; size: number; counts: Partial<Record<Stage, number>> }
+export interface ActivityRow { at: string; project_id: string; title: string; who: string; role: Role; text: string }

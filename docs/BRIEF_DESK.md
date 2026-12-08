@@ -29,6 +29,34 @@ A new client link switches the old one off immediately.
 - **Production** (approved deliverables only): Ready for production → Assigned → In production → Internal review → Delivered
   (needs a delivery link).
 
+## Orders, reports and activity
+
+The sidebar holds **My work** (what needs you now), **Orders** (every requirement), **Production**, **Reports**,
+**Clients**, **People & access** and **Activity**. On a phone the same pages sit in the bottom tab bar and the account
+menu.
+
+- **Orders** is built for very large volumes (tested with 1,000,000 orders on Postgres: search ~60 ms, first page
+  ~250 ms). Lists are paged on the server (25 to 200 rows) from an index table, `desk_orders`, kept in step with every
+  save; `desk_events` holds the activity history. Both are rebuilt from the project documents if empty, or with
+  `POST /api/desk/admin/reindex`.
+- Filter by stage (click a number), view (needs action, with client, in production, overdue, delivered), creative type,
+  client, account manager, due date and "only mine"; search by order, brand, product or account manager; sort by
+  title, stage, due date or last update. Filters live in the URL, so a filtered list can be bookmarked or shared.
+- Click a title (or press Enter) to open an order; click elsewhere on the row (or press Space) for a quick preview with
+  what is still missing, the key brief facts, the delivery date and latest activity.
+- **Bulk actions** on ticked rows (up to 500): set the delivery date, hand to an account manager, submit, duplicate,
+  move production stage, delete. Each order is checked separately and the result says which were skipped and why.
+- **Export CSV** downloads the current filtered list (up to 100,000 rows; staff only).
+- **Reports**: briefs requested, approved and delivered per week, brief-to-approval time (median and 9 in 10), revision
+  requests, where every order is now, and breakdowns by client, creative type and account manager.
+- **Activity**: every action on every order, newest first, searchable.
+
+## Platform and format
+
+Each brief has one platform and one format. The platform list depends on the creative type (and YouTube 16:9 needs
+the Studio Cut package); the format list shows only the sizes that platform supports for that type. If only one
+format fits it is chosen automatically, and changing the platform clears a format that no longer fits.
+
 ## Brief forms
 
 `backend/app/desk/catalog.py` defines every creative type (AI UGC Video with the four reel packages, Static,
@@ -73,3 +101,15 @@ re-typing:
 
 The Tracker should treat `deliverable_id` as the unique key, so receiving the same event twice is harmless. Nothing in
 the Tracker needs to change until it is ready to consume these events.
+
+The **Approved scripts** panel on the Production page lists every approved script with its hand-off state:
+
+| State | Meaning |
+|---|---|
+| Waiting for Tracker | `TRACKER_WEBHOOK_URL` isn't set yet; the script is queued and goes out once it is (or is pulled) |
+| Sending | being delivered |
+| In Tracker | the Tracker accepted it |
+| Not sent | three attempts failed; **Resend** tries again (production permission) |
+
+The current Tracker (Google Sheet + Apps Script) is not modified by Brief Desk. Adding a receiving action to it is a
+separate change that needs the Tracker owner's approval.

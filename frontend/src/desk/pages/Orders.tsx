@@ -1,0 +1,286 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { greetingIST, Icon, Modal, Spinner, timeAgo, useToast } from "../../components/ui";
+import { API_BASE } from "../../api";
+import {
+  ActivityRow, can, Client, desk, DeskUser, fmtDate, getToken, OrderPage, OrderRow, overdue, PROD_LABEL, PROD_ORDER, Project,
+  ROLE_LABEL, Stage, STAGE_KEY, STAGE_LABEL, STAGES,
+} from "../api";
+import { useDesk } from "../DeskApp";
+import { Empty, Pill, SlotPill, typeOf, useDebounced } from "../components";
+
+type View = { id: string; label: string; stages?: Stage[]; due?: string; mine?: boolean };
+
+/** What "needs action" means depends on who is looking. */
+function actionStages(role: string): Stage[] {
+  if (role === "kam") return ["draft", "needs_info", "changes"];
+  if (role === "writer") return ["scripting", "changes"];
+  if (role === "production") return ["ready", "production"];
+  return ["needs_info", "scripting", "changes", "ready"];
+}
+
+const SORTABLE: Record<string, string> = { title: "Order", client: "Client", stage: "Stage", due: "Due", updated: "Updated" };
+
+/** Orders: every brief as one row, searched, filtered, sorted and paged on the server, with bulk actions. */
+export default function Orders({ preset }: { preset?: "my" }) {
+  const { me, catalog } = useDesk();
+  const toast = useToast();
+  const nav = useNavigate();
+  const [sp, setSp] = useSearchParams();
+  const views: View[] = useMemo(() => [
+    { id: "all", label: "All orders" },
+    { id: "action", label: "Needs action", stages: actionStages(me.role) },
+    { id: "client", label: "With client", stages: ["review", "changes"] },
+    { id: "prod", label: "In production", stages: ["ready", "production"] },
+    { id: "overdue", label: "Overdue", due: "overdue" },
+    { id: "done", label: "Delivered", stages: ["delivered"] },
+  ], [me.role]);
+
+  // URL holds the state, so views can be shared and Back works
+  const get = (k: string, d = "") => sp.get(k) ?? d;
+  const mine = preset === "my" ? true : get("mine") === "1";
+  const viewId = get("view", preset === "my" ? "action" : "all");
+  const view = views.find((v) => v.id === viewId) || views[0];
+  const stage = get("stage");
+  const [qIn, setQIn] = useState(get("q"));
+  const q = useDebounced(qIn, 300);
+  const set = useCallback((patch: Record<string, string>) => {
+    const n = new URLSearchParams(sp);
+    Object.entries(patch).forEach(([k, v]) => (v ? n.set(k, v) : n.delete(k)));
+    if (!("page" in patch)) n.delete("page");
+    setSp(n, { replace: true });
+  }, [sp, setSp]);
+  useEffect(() => { if (q !== get("q")) set({ q }); }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const params = useMemo(() => {
+    const p = new URLSearchParams();
+    const stages = stage ? [stage] : view.stages || [];
+    if (stages.length) p.set("stage", stages.join(","));
+    if (view.due || get("due")) p.set("due", view.due || get("due"));
+    ["q", "type", "client", "kam", "sort", "dir"].forEach((k) => get(k) && p.set(k, get(k)));
+    if (mine) p.set("mine", "true");
+    p.set("page", get("page", "1"));
+    p.set("size", get("size", "50"));
+    return p.toString();
+  }, [sp, view, stage, mine]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [data, setData] = useState<OrderPage | null>(null);
+  const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [tick, setTick] = useState(0);
+  const reload = () => setTick((x) => x + 1);
+  useEffect(() => {
+    let alive = true;
+    setLoading(true); setErr("");
+    desk.get<OrderPage>(`/orders?${params}`).then((d) => { if (alive) { setData(d); setLoading(false); } })
+      .catch((e) => { if (alive) { setErr(e.message); setLoading(false); } });
+    return () => { alive = false; };
+  }, [params, tick]);
+
+  const [clients, setClients] = useState<Client[]>([]);
+  const [users, setUsers] = useState<DeskUser[]>([]);
+  useEffect(() => { desk.get<Client[]>("/clients").then(setClients).catch(() => {}); desk.get<DeskUser[]>("/users").then(setUsers).catch(() => {}); }, []);
+  const kams = users.filter((u) => (u.role === "admin" || u.role === "kam") && u.active);
+
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  useEffect(() => { setSel(new Set()); }, [params]);
+  const [peek, setPeek] = useState<OrderRow | null>(null);
+
+  const page = Number(get("page", "1")), size = Number(get("size", "50"));
+  const total = data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const sort = get("sort", "updated"), dir = get("dir", sort === "updated" ? "desc" : "asc");
+  const sortBy = (k: string) => set({ sort: k, dir: sort === k && dir === "asc" ? "desc" : sort === k ? "asc" : k === "updated" ? "desc" : "asc" });
+  const filtersOn = !!(get("type") || get("client") || get("kam") || get("due") || stage || get("q"));
+  const items = data?.items || [];
+  const allOn = items.length > 0 && items.every((r) => sel.has(r.id));
+
+  const exportCsv = async () => {
+    try {
+      const p = new URLSearchParams(params); p.delete("page"); p.delete("size");
+      const r = await fetch(`${API_BASE}/api/desk/orders.csv?${p}`, { headers: { "X-Requested-With": "scriptwright", "X-Desk-Token": getToken() } });
+      if (!r.ok) throw new Error("Export failed. Try again.");
+      const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = "brief-desk-orders.csv"; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    } catch (e) { toast((e as Error).message, "error"); }
+  };
+
+  const counts = data?.counts || {};
+  const title = preset === "my" ? "My work" : `${greetingIST()}, ${me.name.split(" ")[0]}`;
+  return (
+    <>
+      <div className="page-head">
+        <div className="grow">
+          <div className="eyebrow">{preset === "my" ? ROLE_LABEL[me.role] : "Orders"}</div>
+          <h1>{title}</h1>
+          <p>{preset === "my" ? "What's waiting on you right now, oldest first when you sort by due date." : "Every requirement in one list. Click a number to filter, tick rows for bulk actions."}</p>
+        </div>
+        <div className="row">
+          {me.role !== "client" && <button className="btn" onClick={exportCsv}><Icon.download /> Export CSV</button>}
+          {can(me, "briefs") && <Link className="btn primary" to="/desk/briefs/new"><Icon.plus /> New brief</Link>}
+        </div>
+      </div>
+
+      <div className="ostats" role="group" aria-label="Orders by stage">
+        {STAGES.map((k) => (
+          <button key={k} className={`ostat s-${STAGE_KEY[k]} ${stage === k ? "on" : ""}`} aria-pressed={stage === k} onClick={() => set({ stage: stage === k ? "" : k })}>
+            <b>{(counts[k] ?? 0).toLocaleString("en-IN")}</b><span>{STAGE_LABEL[k]}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="oviews" role="tablist" aria-label="Saved views">
+        {views.map((v) => <button key={v.id} role="tab" aria-selected={view.id === v.id && !stage} className={view.id === v.id && !stage ? "on" : ""} onClick={() => set({ view: v.id === "all" ? "" : v.id, stage: "" })}>{v.label}</button>)}
+        {preset !== "my" && me.role !== "client" && <label className="omine"><input type="checkbox" checked={mine} onChange={(e) => set({ mine: e.target.checked ? "1" : "" })} /> Only mine</label>}
+      </div>
+
+      <div className="ofilters">
+        <label className="search grow"><Icon.search /><input type="search" placeholder="Search order, brand, product or account manager" value={qIn} onChange={(e) => setQIn(e.target.value)} aria-label="Search orders" /></label>
+        <select value={get("type")} onChange={(e) => set({ type: e.target.value })} aria-label="Creative type"><option value="">All types</option>{catalog.types.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+        <select value={get("client")} onChange={(e) => set({ client: e.target.value })} aria-label="Client"><option value="">All clients</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        {!mine && <select value={get("kam")} onChange={(e) => set({ kam: e.target.value })} aria-label="Account manager"><option value="">All account managers</option>{kams.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>}
+        {!view.due && <select value={get("due")} onChange={(e) => set({ due: e.target.value })} aria-label="Due date"><option value="">Any due date</option><option value="overdue">Overdue</option><option value="week">Due in 7 days</option><option value="none">No due date</option></select>}
+        {filtersOn && <button className="btn ghost sm" onClick={() => { setQIn(""); set({ type: "", client: "", kam: "", due: "", stage: "", q: "" }); }}>Clear filters</button>}
+      </div>
+
+      {err ? <Empty title="Couldn't load orders">{err} <button className="btn sm" onClick={reload}>Try again</button></Empty> : (
+        <div className={`card otable ${loading ? "busy" : ""}`} aria-busy={loading}>
+          <div className="oh" role="row">
+            <span className="ock"><input type="checkbox" aria-label="Select all on this page" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(items.map((r) => r.id)))} /></span>
+            {(["title", "stage"] as const).map((k) => <SortHead key={k} k={k} sort={sort} dir={dir} onSort={sortBy} className={k === "title" ? "oc-title" : "oc-stage"} />)}
+            <span className="oc-prog">Progress</span>
+            <span className="oc-kam">Account manager</span>
+            <SortHead k="due" sort={sort} dir={dir} onSort={sortBy} className="oc-due" />
+            <SortHead k="updated" sort={sort} dir={dir} onSort={sortBy} className="oc-upd" />
+          </div>
+          {!loading && items.length === 0 ? (
+            <div className="oempty">{filtersOn || view.id !== "all" ? <>No orders match. <button className="linkbtn" onClick={() => { setQIn(""); setSp(new URLSearchParams(), { replace: true }); }}>Show all orders</button></>
+              : can(me, "briefs") ? <>No orders yet. <Link to="/desk/briefs/new">Create the first brief</Link></> : "No orders yet."}</div>
+          ) : items.map((r) => {
+            const t = typeOf(catalog, r.creative_type);
+            const tier = t?.tiers.find((x) => x.id === r.tier);
+            const late = overdue(r.due_date) && r.stage !== "delivered";
+            return (
+              <div key={r.id} role="row" className={`or ${sel.has(r.id) ? "sel" : ""}`} onClick={() => setPeek(r)} tabIndex={0}
+                   onKeyDown={(e) => { if (e.key === "Enter") nav(`/desk/p/${r.id}`); if (e.key === " ") { e.preventDefault(); setPeek(r); } }}>
+                <span className="ock" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${r.title}`} checked={sel.has(r.id)} onChange={() => { const n = new Set(sel); n.has(r.id) ? n.delete(r.id) : n.add(r.id); setSel(n); }} /></span>
+                <span className="oc-title"><Link to={`/desk/p/${r.id}`} className="otitle" tabIndex={-1} onClick={(e) => e.stopPropagation()}><b>{r.title}</b></Link><small>{r.client_name} · {t?.short || r.creative_type}{tier ? ` · ${tier.label}` : ""}</small></span>
+                <span className="oc-stage"><Pill k={STAGE_KEY[r.stage]}>{STAGE_LABEL[r.stage]}</Pill>{r.revisions > 0 && <small className="muted"> {r.revisions} revision{r.revisions > 1 ? "s" : ""}</small>}</span>
+                <span className="oc-prog">{r.total ? <><span className="omini"><i style={{ width: `${(r.n_delivered / r.total) * 100}%` }} className="d" /><i style={{ width: `${((r.n_approved - r.n_delivered) / r.total) * 100}%` }} className="a" /></span><small>{r.n_approved}/{r.total} approved</small></> : <small className="muted">Not submitted</small>}</span>
+                <span className="oc-kam">{r.kam_name || <span className="muted">-</span>}</span>
+                <span className={`oc-due ${late ? "late" : ""}`}>{r.due_date ? fmtDate(r.due_date) : <span className="muted">-</span>}{late && <small> overdue</small>}</span>
+                <span className="oc-upd muted">{timeAgo(r.updated_at)}</span>
+              </div>
+            );
+          })}
+          {loading && !items.length && Array.from({ length: 6 }).map((_, i) => <div key={i} className="or skel"><span /></div>)}
+        </div>
+      )}
+
+      {data && total > 0 && (
+        <div className="opager">
+          <span className="muted small">{((page - 1) * size + 1).toLocaleString("en-IN")}–{Math.min(page * size, total).toLocaleString("en-IN")} of {total.toLocaleString("en-IN")}</span>
+          <select value={size} onChange={(e) => set({ size: e.target.value })} aria-label="Rows per page">{[25, 50, 100, 200].map((n) => <option key={n} value={n}>{n} per page</option>)}</select>
+          <button className="btn sm" disabled={page <= 1} onClick={() => set({ page: String(page - 1) })}>Previous</button>
+          <span className="small">Page {page} of {pages.toLocaleString("en-IN")}</span>
+          <button className="btn sm" disabled={page >= pages} onClick={() => set({ page: String(page + 1) })}>Next</button>
+        </div>
+      )}
+
+      {sel.size > 0 && <BulkBar ids={[...sel]} kams={kams} onDone={() => { setSel(new Set()); reload(); }} onClear={() => setSel(new Set())} />}
+      {peek && <QuickView row={peek} onClose={() => setPeek(null)} onChanged={reload} />}
+    </>
+  );
+}
+
+function SortHead({ k, sort, dir, onSort, className }: { k: string; sort: string; dir: string; onSort: (k: string) => void; className: string }) {
+  const on = sort === k;
+  return (
+    <button className={`osort ${className} ${on ? "on" : ""}`} onClick={() => onSort(k)} aria-sort={on ? (dir === "asc" ? "ascending" : "descending") : "none"}>
+      {SORTABLE[k]}{on ? <span aria-hidden>{dir === "asc" ? " ↑" : " ↓"}</span> : <span className="faint"><Icon.sort /></span>}
+    </button>
+  );
+}
+
+type BulkAction = "set_due" | "set_kam" | "production" | "submit" | "duplicate" | "delete";
+
+function BulkBar({ ids, kams, onDone, onClear }: { ids: string[]; kams: DeskUser[]; onDone: () => void; onClear: () => void }) {
+  const { me } = useDesk();
+  const toast = useToast();
+  const [act, setAct] = useState<BulkAction | null>(null);
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const run = async (action: BulkAction, v = "") => {
+    setBusy(true);
+    try {
+      const r = await desk.post<{ done: string[]; skipped: { id: string; reason: string }[] }>("/orders/bulk", { ids, action, value: v });
+      const reasons = [...new Set(r.skipped.map((x) => x.reason))].slice(0, 2).join("; ");
+      toast(r.skipped.length ? `${r.done.length} done, ${r.skipped.length} skipped (${reasons})` : `Done for ${r.done.length} order${r.done.length > 1 ? "s" : ""}`, r.done.length ? "ok" : "error");
+      setAct(null); setValue(""); onDone();
+    } catch (e) { toast((e as Error).message, "error"); } finally { setBusy(false); }
+  };
+  const titles: Record<BulkAction, string> = { set_due: "Set the delivery date", set_kam: "Hand to an account manager", production: "Move production stage", submit: "Submit briefs", duplicate: "Duplicate", delete: "Delete" };
+  return (
+    <>
+      <div className="obulk" role="toolbar" aria-label="Bulk actions">
+        <b>{ids.length} selected</b>
+        {can(me, "briefs") && <button className="btn sm" onClick={() => setAct("set_due")}><Icon.clock /> Due date</button>}
+        {can(me, "people") && <button className="btn sm" onClick={() => setAct("set_kam")}><Icon.user /> Account manager</button>}
+        {can(me, "production") && <button className="btn sm" onClick={() => setAct("production")}><Icon.board /> Production stage</button>}
+        {can(me, "briefs") && <button className="btn sm" onClick={() => run("submit")} disabled={busy}><Icon.share /> Submit</button>}
+        {can(me, "briefs") && <button className="btn sm" onClick={() => run("duplicate")} disabled={busy}><Icon.copy /> Duplicate</button>}
+        {can(me, "briefs") && <button className="btn sm danger" onClick={() => setAct("delete")}><Icon.trash /> Delete</button>}
+        <button className="btn sm ghost" onClick={onClear} aria-label="Clear selection"><Icon.close /></button>
+        {busy && <Spinner />}
+      </div>
+      {act && <Modal title={`${titles[act]} · ${ids.length} order${ids.length > 1 ? "s" : ""}`} onClose={() => setAct(null)}
+        actions={<><button className="btn ghost" onClick={() => setAct(null)}>Cancel</button>
+          <button className={`btn ${act === "delete" ? "danger" : "primary"}`} disabled={busy || (act !== "delete" && act !== "set_due" && !value)} onClick={() => run(act, value)}>{busy ? <Spinner /> : act === "delete" ? "Delete" : "Apply"}</button></>}>
+        {act === "set_due" && <><p className="muted">Applies to each order and to its creatives still in production. Leave empty to clear the date.</p><input type="date" value={value} onChange={(e) => setValue(e.target.value)} autoFocus aria-label="Delivery date" /></>}
+        {act === "set_kam" && <select value={value} onChange={(e) => setValue(e.target.value)} autoFocus aria-label="Account manager"><option value="">Choose…</option>{kams.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>}
+        {act === "production" && <><p className="muted">Only approved creatives move. "Delivered" needs a delivery link on the creative.</p><select value={value} onChange={(e) => setValue(e.target.value)} autoFocus aria-label="Production stage"><option value="">Choose…</option>{PROD_ORDER.map((s) => <option key={s} value={s}>{PROD_LABEL[s]}</option>)}</select></>}
+        {act === "delete" && <p className="muted">Orders are removed for everyone. {me.role === "admin" ? "" : "You can delete only your own drafts; others are skipped."}</p>}
+      </Modal>}
+    </>
+  );
+}
+
+/** Side panel: the order at a glance, without leaving the list. */
+function QuickView({ row, onClose, onChanged }: { row: OrderRow; onClose: () => void; onChanged: () => void }) {
+  const { catalog, me } = useDesk();
+  const toast = useToast();
+  const [p, setP] = useState<Project | null>(null);
+  const [acts, setActs] = useState<ActivityRow[]>([]);
+  const [due, setDue] = useState(row.due_date);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    desk.get<Project>(`/projects/${row.id}`).then(setP).catch((e) => toast(e.message, "error"));
+    desk.get<ActivityRow[]>(`/activity?project=${row.id}&limit=6`).then(setActs).catch(() => {});
+    ref.current?.focus();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", esc); return () => window.removeEventListener("keydown", esc);
+  }, [row.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const t = typeOf(catalog, row.creative_type);
+  const b = p?.brief || {};
+  const facts: [string, unknown][] = [["Product", b.product_name], ["Platform", b.platforms], ["Format", b.sizes], ["Duration", b.duration_sec ? `${b.duration_sec}s` : ""], ["Language", b.language], ["Approver", b.approver]];
+  const saveDue = async () => {
+    try { await desk.post("/orders/bulk", { ids: [row.id], action: "set_due", value: due }); toast("Delivery date saved", "ok"); onChanged(); } catch (e) { toast((e as Error).message, "error"); }
+  };
+  return createPortal(
+    <div className="odrawer-wrap desk-vars" onClick={onClose}>
+      <aside className="odrawer" ref={ref} tabIndex={-1} role="dialog" aria-label={row.title} onClick={(e) => e.stopPropagation()}>
+        <div className="sec-row"><div><div className="eyebrow">{row.client_name} · {t?.label}</div><h2>{row.title}</h2></div><button className="btn ghost icon" onClick={onClose} aria-label="Close"><Icon.close /></button></div>
+        <div className="row" style={{ margin: "10px 0 16px" }}><Pill k={STAGE_KEY[row.stage]}>{STAGE_LABEL[row.stage]}</Pill>{row.kam_name && <span className="chip-meta"><Icon.user /> {row.kam_name}</span>}<span className="chip-meta">Updated {timeAgo(row.updated_at)}</span></div>
+        {!p ? <Spinner /> : (<>
+          {p.slots.length > 0 && <div className="qv-sec"><h4>Creatives</h4><ul className="qv-slots">{p.slots.map((s) => <li key={s.id}><span className="grow">{s.title}</span><SlotPill s={s} /></li>)}</ul></div>}
+          {p.missing.length > 0 && (p.status === "draft" || p.status === "needs_info") && <div className="qv-sec"><h4>Still missing ({p.missing.length})</h4><p className="small muted">{p.missing.slice(0, 6).map((m) => m.label).join(", ")}{p.missing.length > 6 ? "…" : ""}</p></div>}
+          <div className="qv-sec"><h4>Brief</h4><dl className="qv-facts">{facts.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl></div>
+          {can(me, "briefs") && <div className="qv-sec"><h4>Delivery date</h4><div className="row" style={{ flexWrap: "nowrap" }}><input type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Delivery date" />{due !== row.due_date && <button className="btn sm primary" onClick={saveDue}>Save</button>}</div></div>}
+          {acts.length > 0 && <div className="qv-sec"><h4>Latest activity</h4><ul className="activity small">{acts.map((a, i) => <li key={i}><b>{a.who}</b> {a.text}<time>{timeAgo(a.at)}</time></li>)}</ul></div>}
+        </>)}
+        <Link className="btn primary block" to={`/desk/p/${row.id}`} style={{ marginTop: 18 }}>Open order <Icon.arrow /></Link>
+      </aside>
+    </div>, document.body
+  );
+}

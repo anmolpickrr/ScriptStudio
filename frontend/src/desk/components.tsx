@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, Modal, Spinner, timeAgo, useToast } from "../components/ui";
 import {
   Catalog, Comment, CType, desk, Field, fmtDate, isEmpty, missingOf, Option, OPTION_LABEL, Project, Scene, Slot, slotStage,
-  Summary, visibleField,
+  Summary, visibleField, optionsFor, fixDependents,
 } from "./api";
 
 export const typeOf = (cat: Catalog, id: string) => cat.types.find((t) => t.id === id)!;
@@ -85,6 +85,7 @@ export function FieldInput({ f, value, onChange }: { f: Field; value: unknown; o
     case "date": return <input id={id} type="date" value={(value as string) || ""} onChange={(e) => onChange(e.target.value)} />;
     case "select": {
       const cur = Array.isArray(value) ? String(value[0] ?? "") : (value as string) || "";
+      if (!f.options!.length) return <p className="hint" style={{ margin: "4px 0 0" }}>Choose the {f.depends_on === "platforms" ? "platform" : "option above"} first.</p>;
       if (f.options!.length <= 6) return (   // a few choices: one tap instead of a dropdown
         <div className="dchoice" role="radiogroup" aria-labelledby={`l-${f.key}`}>
           {f.options!.map((o) => <button type="button" key={o} role="radio" aria-checked={cur === o} className={cur === o ? "on" : ""} onClick={() => onChange(o)}>{o}</button>)}
@@ -173,9 +174,10 @@ function AutoSpecs({ t, brief }: { t: CType; brief: Record<string, unknown> }) {
 }
 
 /** The whole brief, grouped into sections, with a sticky completeness panel and a client checklist. */
-export function BriefForm({ cat, t, brief, onChange, saving, footer }: {
-  cat: Catalog; t: CType; brief: Record<string, unknown>; onChange: (b: Record<string, unknown>) => void; saving?: string; footer?: ReactNode;
+export function BriefForm({ cat, t, tier = "", brief, onChange: setBrief, saving, footer }: {
+  cat: Catalog; t: CType; tier?: string; brief: Record<string, unknown>; onChange: (b: Record<string, unknown>) => void; saving?: string; footer?: ReactNode;
 }) {
+  const onChange = (b: Record<string, unknown>) => setBrief(fixDependents(t, tier, b));
   const toast = useToast();
   const req = t.fields.filter((f) => f.required && visibleField(f, brief));
   const missing = missingOf(t, brief);
@@ -209,7 +211,7 @@ export function BriefForm({ cat, t, brief, onChange, saving, footer }: {
                         {f.asset && <span className="asset-tag">From client</span>}
                         {miss && <span className="miss-dot" title="Required" />}
                       </label>
-                      <FieldInput f={f} value={brief[f.key]} onChange={(v) => onChange({ ...brief, [f.key]: v })} />
+                      <FieldInput f={f.type === "select" && (f.option_map || f.tier_options) ? { ...f, options: optionsFor(f, tier, brief) } : f} value={brief[f.key]} onChange={(v) => onChange({ ...brief, [f.key]: v })} />
                       {f.audio && <VoiceNote label={f.label} value={brief[`${f.key}_audio`] as string | undefined} onChange={(id) => onChange({ ...brief, [`${f.key}_audio`]: id })} />}
                       {f.help && <p className="hint">{f.help}</p>}
                     </div>
