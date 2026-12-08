@@ -86,7 +86,7 @@ export default function Orders({ preset }: { preset?: "my" }) {
     p.set("size", "1");
     return p.toString();
   }, [sp, mine]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [kpi, setKpi] = useState<{ counts: OrderPage["counts"]; overdue: number } | null>(null);
+  const [kpi, setKpi] = useState<Kpi | null>(null);
   useEffect(() => {
     let alive = true;
     Promise.all([desk.get<OrderPage>(`/orders?${kpiQs}`), desk.get<OrderPage>(`/orders?${kpiQs}&due=overdue`)])
@@ -138,10 +138,13 @@ export default function Orders({ preset }: { preset?: "my" }) {
         </div>
       </div>
 
-      {preset !== "my" && <Kpis role={me.role} kpi={kpi} view={view.id} onView={(id) => set({ view: id === "all" || id === view.id ? "" : id, stage: "" })} />}
+      {preset !== "my" && <Overview catalog={catalog} role={me.role} qs={kpiQs} kpi={kpi} view={view.id} tick={tick} onPeek={setPeek}
+        onView={(id) => set({ view: id === "all" || id === view.id ? "" : id, stage: "" })} onWeek={() => set({ view: "", stage: "", due: "week", sort: "due", dir: "asc" })} />}
 
-      <div className="oviews" role="tablist" aria-label="Views">
-        {views.map((v) => <button key={v.id} role="tab" aria-selected={view.id === v.id && !stage} className={view.id === v.id && !stage ? "on" : ""} onClick={() => set({ view: v.id === "all" ? "" : v.id, stage: "" })}>{v.label}</button>)}
+      <div className="oviews">
+        <div className="oseg" role="tablist" aria-label="Views">
+          {views.map((v) => <button key={v.id} role="tab" aria-selected={view.id === v.id && !stage} className={view.id === v.id && !stage ? "on" : ""} onClick={() => set({ view: v.id === "all" ? "" : v.id, stage: "" })}>{v.label}</button>)}
+        </div>
         {preset !== "my" && me.role !== "client" && <label className="omine"><input type="checkbox" role="switch" checked={mine} onChange={(e) => set({ mine: e.target.checked ? "1" : "" })} /><i aria-hidden /> Only mine</label>}
       </div>
 
@@ -205,26 +208,109 @@ export default function Orders({ preset }: { preset?: "my" }) {
   );
 }
 
-/** Four headline numbers; each opens its view. The first (what needs you) is the highlighted one. */
-function Kpis({ role, kpi, view, onView }: { role: string; kpi: { counts: OrderPage["counts"]; overdue: number } | null; view: string; onView: (id: string) => void }) {
+/** Plain-language next step for an order at this stage. */
+const NEXT_STEP: Record<string, string> = {
+  draft: "Finish the brief and submit it", needs_info: "Add the details the team asked for", scripting: "Write the scripts",
+  review: "Waiting for the client to approve", changes: "Revise the scripts the client flagged", ready: "Assign it to production",
+  production: "In production. Mark it delivered when it ships", delivered: "Delivered",
+};
+
+function dueLabel(d: string): { text: string; late: boolean } {
+  if (!d) return { text: "No due date", late: false };
+  const day = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
+  const [y, m, dd] = d.split("-").map(Number);
+  const diff = Math.round((Date.UTC(y, m - 1, dd) - day(new Date())) / 86400000);
+  if (diff < 0) return { text: diff === -1 ? "Due yesterday" : `${-diff} days overdue`, late: true };
+  if (diff === 0) return { text: "Due today", late: false };
+  if (diff === 1) return { text: "Due tomorrow", late: false };
+  return { text: `Due ${fmtDate(d)}`, late: false };
+}
+
+type Kpi = { counts: OrderPage["counts"]; overdue: number };
+
+/** The top of Orders: the one order to open next, four numbers that open their views, and what's due this week. */
+function Overview({ catalog, role, qs, kpi, view, onView, onPeek, onWeek, tick }: {
+  catalog: { types: { id: string; label: string }[] }; role: string; qs: string; kpi: Kpi | null; view: string; onView: (id: string) => void; onPeek: (r: OrderRow) => void; onWeek: () => void; tick: number;
+}) {
+  const [next, setNext] = useState<{ row: OrderRow | null; total: number } | null>(null);
+  const [week, setWeek] = useState<{ items: OrderRow[]; total: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const p = (extra: Record<string, string>) => { const u = new URLSearchParams(qs); Object.entries(extra).forEach(([k, v]) => u.set(k, v)); return u.toString(); };
+    desk.get<OrderPage>(`/orders?${p({ stage: actionStages(role).join(","), sort: "due", dir: "asc", size: "1" })}`)
+      .then((d) => alive && setNext({ row: d.items[0] || null, total: d.total })).catch(() => alive && setNext({ row: null, total: 0 }));
+    desk.get<OrderPage>(`/orders?${p({ due: "week", sort: "due", dir: "asc", size: "5" })}`)
+      .then((d) => alive && setWeek({ items: d.items, total: d.total })).catch(() => alive && setWeek({ items: [], total: 0 }));
+    return () => { alive = false; };
+  }, [qs, role, tick]);
+
   const c = kpi?.counts || {};
   const sum = (...k: Stage[]) => k.reduce((a, x) => a + (c[x] || 0), 0);
-  const actionSub: Record<string, string> = { kam: "drafts, missing details and revisions", writer: "scripts to write or revise", production: "approved and in production" };
+  const fmt = (n: number) => (kpi ? n.toLocaleString("en-IN") : "–");
   const cards = [
-    { id: "action", label: "Needs action", n: sum(...actionStages(role)), sub: actionSub[role] || "missing details, scripts, revisions, production", icon: <Icon.inbox />, hero: true },
-    { id: "client", label: "With client", n: sum("review", "changes"), sub: `${(c.changes || 0).toLocaleString("en-IN")} asked for changes`, icon: <Icon.user /> },
-    { id: "prod", label: "In production", n: sum("ready", "production"), sub: `${(c.ready || 0).toLocaleString("en-IN")} ready to assign`, icon: <Icon.film /> },
+    { id: "action", label: "Needs action", n: sum(...actionStages(role)), sub: "waiting on your team", icon: <Icon.inbox /> },
+    { id: "client", label: "With client", n: sum("review", "changes"), sub: `${fmt(c.changes || 0)} asked for changes`, icon: <Icon.user /> },
+    { id: "prod", label: "In production", n: sum("ready", "production"), sub: `${fmt(c.ready || 0)} ready to assign`, icon: <Icon.film /> },
     { id: "overdue", label: "Overdue", n: kpi?.overdue ?? 0, sub: "past the delivery date", icon: <Icon.clock />, bad: (kpi?.overdue ?? 0) > 0 },
   ];
+  const r = next?.row;
+  const due = r ? dueLabel(r.due_date) : null;
   return (
-    <div className="okpis" role="group" aria-label="At a glance">
-      {cards.map((k) => (
-        <button key={k.id} className={`okpi ${k.hero ? "hero" : ""} ${k.bad ? "bad" : ""} ${view === k.id ? "on" : ""}`} aria-pressed={view === k.id} onClick={() => onView(k.id)}>
-          <span className="okpi-head"><span className="okpi-ic">{k.icon}</span><span className="okpi-label">{k.label}</span><span className="okpi-go"><Icon.upright /></span></span>
-          <b className="okpi-n">{kpi ? k.n.toLocaleString("en-IN") : "–"}</b>
-          <small>{k.sub}</small>
-        </button>
-      ))}
+    <div className="oover">
+      <section className="onext" aria-label="Up next">
+        <div className="onext-top"><span>Up next</span>{next && next.total > 1 && <span className="onext-count">{next.total.toLocaleString("en-IN")} waiting</span>}</div>
+        {!next ? <div className="onext-body"><span className="oskel" style={{ height: 28, width: "70%" }} /><span className="oskel" style={{ height: 16, width: "45%" }} /></div>
+          : !r ? (
+            <div className="onext-body">
+              <h2>Nothing is waiting on you.</h2>
+              <p>New work shows up here the moment it reaches your step.</p>
+            </div>
+          ) : (
+            <>
+              <div className="onext-body">
+                <div className="onext-who"><Avatar name={r.client_name} /><span>{r.client_name}<small>{catalog.types.find((t) => t.id === r.creative_type)?.label || r.creative_type}</small></span></div>
+                <h2><Link to={`/desk/p/${r.id}`}>{r.title}</Link></h2>
+                <p>{NEXT_STEP[r.stage] || STAGE_LABEL[r.stage]}</p>
+              </div>
+              <div className="onext-foot">
+                <span className={`onext-due ${due?.late ? "late" : ""}`}><Icon.clock />{due?.text}</span>
+                <span className="grow" />
+                <button className="btn onext-ghost" onClick={() => onPeek(r)}>Quick look</button>
+                <Link className="btn onext-go" to={`/desk/p/${r.id}`}>Open <Icon.arrow /></Link>
+              </div>
+            </>
+          )}
+      </section>
+
+      <div className="okpis" role="group" aria-label="At a glance">
+        {cards.map((k) => (
+          <button key={k.id} className={`okpi ${k.bad ? "bad" : ""} ${view === k.id ? "on" : ""}`} aria-pressed={view === k.id} onClick={() => onView(k.id)}>
+            <span className="okpi-head"><span className="okpi-ic">{k.icon}</span><span className="okpi-label">{k.label}</span></span>
+            <b className="okpi-n">{fmt(k.n)}</b>
+            <small>{k.sub}</small>
+          </button>
+        ))}
+      </div>
+
+      <section className="oweek" aria-label="Due this week">
+        <div className="oweek-head"><h3>Due this week</h3>{week && week.total > 0 && <button className="linkish" onClick={onWeek}>See all {week.total.toLocaleString("en-IN")}</button>}</div>
+        {!week ? <div className="oweek-list">{[0, 1, 2].map((i) => <span key={i} className="oskel" style={{ height: 44 }} />)}</div>
+          : week.items.length === 0 ? <p className="oweek-empty">Nothing due in the next seven days.</p> : (
+            <ul className="oweek-list">
+              {week.items.map((w) => {
+                const [y, m, d] = w.due_date.split("-").map(Number);
+                const dt = new Date(y, m - 1, d);
+                return (
+                  <li key={w.id}>
+                    <span className="oweek-date"><b>{d}</b><small>{dt.toLocaleDateString("en-IN", { weekday: "short" })}</small></span>
+                    <span className="oweek-t"><Link to={`/desk/p/${w.id}`}>{w.title}</Link><small>{w.client_name}</small></span>
+                    <Pill k={STAGE_KEY[w.stage]}>{STAGE_LABEL[w.stage]}</Pill>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+      </section>
     </div>
   );
 }

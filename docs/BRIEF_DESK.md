@@ -36,6 +36,11 @@ accents), Outfit headings, and its animated two-bar mark as the logo, loader and
 (`frontend/public/brief-desk-icon.svg`, `frontend/src/desk/Mark.tsx`). The theme lives in `frontend/src/desk/theme.css`
 and applies only while Brief Desk is open (`html.desk-mode`), so ScriptStudio's own pages keep their look.
 
+The top of **Orders** has three parts. **Up next** is the one lime card: the order that most urgently needs your step,
+with its next action. Next to it are four numbers, and each one opens its view. **Due this week** lists the next five
+delivery dates. **Activity** is a timeline grouped by day. All of these use the existing `/orders` and `/activity`
+endpoints; there is no new backend.
+
 ## Orders, reports and activity
 
 The sidebar holds **My work** (what needs you now), **Orders** (every requirement), **Production**, **Reports**,

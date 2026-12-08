@@ -118,10 +118,13 @@ export function ActivityPage() {
       <label className="search" style={{ maxWidth: 460, marginBottom: 14 }}><Icon.search /><input type="search" placeholder="Search by order, person or action" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search activity" /></label>
       {!items ? <PageSkeleton /> : items.length === 0 ? <Empty title="No activity yet">{q ? "Nothing matches that search." : "Actions on orders appear here as they happen."}</Empty> : (
         <div className="card afeed">
-          {[...byDay.entries()].map(([d, list]) => (
-            <div key={d}><h4>{d}</h4><ul className="activity">{list.map((a, i) => (
-              <li key={i}><b>{a.who}</b> {a.text} · <Link to={`/desk/p/${a.project_id}`}>{a.title}</Link>
-                <time>{new Date(a.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</time></li>))}</ul></div>
+          {[...byDay.entries()].map(([d, list], di) => (
+            <section className="aday" key={d}><h4>{d}</h4><ol className="tl">{list.map((a, i) => (
+              <li key={i} className={di === 0 && i === 0 ? "first" : ""}>
+                <time dateTime={a.at}>{new Date(a.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</time>
+                <span className="tl-node" aria-hidden />
+                <span className="tl-body"><span><b>{a.who}</b> {a.text}</span><Link to={`/desk/p/${a.project_id}`}>{a.title}</Link></span>
+              </li>))}</ol></section>
           ))}
           {more && <button className="btn block" onClick={() => load(items[items.length - 1].at)}>Load older activity</button>}
         </div>
