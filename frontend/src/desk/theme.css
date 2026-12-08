@@ -1,0 +1,143 @@
+/* Brief Desk theme: the Creative Ops Tracker's look (FASTRR palette: Sun Glare #DDFF00, Exuberant Orange #FF5A26,
+   Blue Violet #685BC7, Cloud Dancer #F0EEE9, Darkest Hour #1E1E1E). Flat warm surfaces, rounded panels, pill controls,
+   large geometric numbers, one lime highlight per row. Everything is scoped to html.desk-mode, which Brief Desk sets
+   while it is open, so ScriptStudio's own pages keep their look. */
+:root.desk-mode, :root.desk-mode[data-theme="light"] {
+  --bg: #f0eee9; --s1: #fbfaf7; --panel: #fbfaf7; --s2: #f5f3ee; --s3: #ebe8e1; --s4: #e2ded5; --inset: #f7f5f1; --glass: #fbfaf7;
+  --line: #e2ded5; --line-2: #d8d4ca; --line-3: #b3afa6;
+  --text: #1e1e1e; --text-2: #3c3b38; --text-3: #6f6c64;
+  --ink: #1e1e1e; --ink-rgb: 30 30 30;
+  --violet: #685bc7; --violet-2: #5230c4; --violet-soft: #e7e4f7; --violet-line: #c9bdf4; --violet-rgb: 104 91 199;
+  --brand: #6037d7; --cobalt: #6037d7; --cobalt-deep: #5230c4; --primary: #6037d7; --primary-rgb: 96 55 215;
+  --grad: linear-gradient(90deg, #685bc7, #8f84e8);
+  --lime: #ddff00; --mint: #ddff00; --lime-soft: #f4ffb3; --lime-text: #4d6a00; --lime-ink: #1e1e1e;
+  --orange: #d4461a; --orange-soft: #ffe3d9;
+  --ok: #1d8a5b; --ok-soft: #dcf1e6; --warn: #c2410c; --warn-soft: #ffe3d9; --bad: #d1433a; --bad-soft: #fbe3e1;
+  --display: "UI Display", "Outfit", system-ui, sans-serif;
+  --r-sm: 12px; --r: 18px; --r-lg: 24px; --r-xl: 28px;
+  --shadow: 0 1px 2px rgba(30, 30, 30, .04);
+  --shadow-lg: 0 30px 70px -28px rgba(30, 30, 30, .35);
+  --glow: 0 0 0 1px var(--violet-line);
+  --logo: #6037d7; --nav-on-bg: #1e1e1e; --nav-on-fg: #ffffff; --hero-bg: #ddff00; --hero-fg: #1e1e1e; --hero-muted: #4a5500;
+  --chart-muted: #d6d2c9; --good-fill: #b5d300;
+  /* stage colours */
+  --st-draft: #8a877f; --st-needs: #ff5a26; --st-script: #685bc7; --st-review: #c9a227; --st-changes: #d1433a;
+  --st-ready: #8aa000; --st-prod: #4a7fd1; --st-ireview: #a99fe6; --st-done: #1d8a5b;
+  --side-w: 248px;
+}
+:root.desk-mode[data-theme="dark"] {
+  --bg: #141414; --s1: #1e1e1e; --panel: #1e1e1e; --s2: #252525; --s3: #2a2a29; --s4: #333331; --inset: #191919; --glass: #1e1e1e;
+  --line: #302f2d; --line-2: #3a3937; --line-3: #55534f;
+  --text: #f0eee9; --text-2: #d6d3cc; --text-3: #8f8c85;
+  --ink: #f0eee9; --ink-rgb: 240 238 233;
+  --violet: #8f84e8; --violet-2: #b3a3ff; --violet-soft: rgba(143, 132, 232, .17); --violet-line: rgba(140, 115, 255, .45); --violet-rgb: 143 132 232;
+  --brand: #6f50f0; --cobalt: #6f50f0; --cobalt-deep: #6037d7; --primary: #6f50f0;
+  --lime-soft: rgba(221, 255, 0, .12); --lime-text: #ddff00;
+  --orange: #ff6d3d; --orange-soft: rgba(255, 90, 38, .16);
+  --ok: #5fd99f; --ok-soft: rgba(95, 217, 159, .14); --warn: #ff8a5c; --warn-soft: rgba(255, 138, 92, .14); --bad: #ff7b6e; --bad-soft: rgba(255, 123, 110, .14);
+  --shadow: 0 1px 0 rgba(255, 255, 255, .02) inset;
+  --shadow-lg: 0 34px 80px -30px rgba(0, 0, 0, .8);
+  --logo: #8f84e8; --nav-on-bg: #ddff00; --nav-on-fg: #1e1e1e;
+  --chart-muted: #3a3937; --good-fill: #ddff00;
+  --st-draft: #9a978f; --st-needs: #ff6d3d; --st-script: #8f84e8; --st-review: #e8c34a; --st-changes: #ff7b6e;
+  --st-ready: #ddff00; --st-prod: #7aa8ff; --st-ireview: #c4bcf5; --st-done: #5fd99f;
+}
+
+/* flat page, no gradients or glass */
+:root.desk-mode, :root.desk-mode body { background: var(--bg) !important; }
+:root.desk-mode .shell, :root.desk-mode .canvas { background: transparent !important; }
+:root.desk-mode body { color: var(--text); }
+:root.desk-mode :focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
+:where(:root.desk-mode) h1 { font: 600 30px/1.1 var(--display); letter-spacing: -.03em; }
+:where(:root.desk-mode) h2 { font: 600 17px/1.3 var(--display); letter-spacing: -.01em; }
+:where(:root.desk-mode) h3 { font-family: var(--display); font-weight: 600; }
+:where(:root.desk-mode) .eyebrow { font: 500 13px var(--font); color: var(--text-3); margin-bottom: 6px; }
+:root.desk-mode .page-head { margin-bottom: 22px; align-items: flex-end; }
+:root.desk-mode .page-head p { margin-top: 6px; color: var(--text-3); font-size: 13.5px; }
+
+/* surfaces */
+:root.desk-mode :is(.card, .empty, .menu, .modal, .rowcard, .jcard) { background: var(--s1); border: 1px solid var(--line); backdrop-filter: none; box-shadow: var(--shadow); }
+:root.desk-mode .card { border-radius: var(--r-lg); }
+:root.desk-mode .modal { border-radius: var(--r-xl); box-shadow: var(--shadow-lg); }
+:root.desk-mode .menu { border-radius: 18px; box-shadow: var(--shadow-lg); }
+:root.desk-mode .menu button:hover, :root.desk-mode .menu a:hover { background: var(--s3); }
+:root.desk-mode .overlay { background: rgba(20, 20, 20, .42); backdrop-filter: blur(3px); }
+:root.desk-mode .toast { background: var(--s1); border-color: var(--line); }
+:root.desk-mode .toast.ok .toast-ic { background: var(--lime); color: #1e1e1e; }
+:root.desk-mode .empty { border-style: dashed; box-shadow: none; }
+
+/* buttons: pills; primary is the lime "sun" button, as in the Tracker */
+:root.desk-mode .btn { border-radius: 999px; height: 42px; padding: 0 18px; background: var(--s1); border: 1px solid var(--line); color: var(--text); font-weight: 600; font-size: 13.5px; box-shadow: none; }
+:root.desk-mode .btn:hover { background: var(--s3); border-color: var(--line-3); }
+:root.desk-mode .btn.primary { background: var(--lime); border-color: var(--lime); color: #1e1e1e; box-shadow: none; }
+:root.desk-mode .btn.primary::after { display: none; }
+:root.desk-mode .btn.primary:hover { background: #d0f000; border-color: #d0f000; transform: none; box-shadow: none; }
+:root.desk-mode .btn.primary .spinner { border-color: rgba(30, 30, 30, .25); border-top-color: #1e1e1e; }
+:root.desk-mode .btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
+:root.desk-mode .btn.ghost:hover { background: var(--s3); color: var(--text); }
+:root.desk-mode .btn.secondary { background: var(--s1); }
+:root.desk-mode .btn.danger { background: transparent; color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, transparent); }
+:root.desk-mode .btn.danger:hover { background: var(--bad-soft); }
+:root.desk-mode .btn.sm { height: 34px; padding: 0 14px; font-size: 12.5px; }
+:root.desk-mode .btn.icon { width: 42px; padding: 0; }
+:root.desk-mode .btn.sm.icon { width: 34px; }
+:root.desk-mode .circle-btn { width: 42px; height: 42px; background: var(--s1); border: 1px solid var(--line); color: var(--text); }
+:root.desk-mode .circle-btn:hover { background: var(--s3); border-color: var(--line-3); }
+
+/* inputs */
+:where(:root.desk-mode) :is(input[type=text], input[type=url], input[type=number], input[type=password], input[type=search], input[type=email], input[type=date], select, textarea) {
+  background-color: var(--inset); border: 1px solid var(--line); border-radius: 14px; color: var(--text); }
+:where(:root.desk-mode) :is(input, select, textarea):hover { border-color: var(--line-3); }
+:where(:root.desk-mode) :is(input, select, textarea):focus { border-color: var(--violet); box-shadow: 0 0 0 4px var(--violet-soft); background-color: var(--s1); }
+:root.desk-mode input[type=checkbox], :root.desk-mode input[type=radio] { accent-color: var(--violet); }
+:root.desk-mode[data-theme="dark"] input[type=date] { color-scheme: dark; }
+:root.desk-mode .search { border-radius: 999px; background: var(--s1); border-color: var(--line); padding: 0 16px; }
+:root.desk-mode .search:focus-within { border-color: var(--violet); box-shadow: 0 0 0 4px var(--violet-soft); }
+
+/* segmented controls: sunken track, lime when on (Tracker .seg.small) */
+:root.desk-mode :is(.tabs, .seg-mini) { background: var(--s3); border: 1px solid var(--line); border-radius: 999px; padding: 4px; gap: 2px; }
+:root.desk-mode :is(.tabs, .seg-mini) button { border-radius: 999px; color: var(--text-2); font-weight: 500; }
+:root.desk-mode :is(.tabs, .seg-mini) button:hover { color: var(--text); background: color-mix(in srgb, var(--s1) 60%, transparent); }
+:root.desk-mode :is(.tabs, .seg-mini) button.on { background: var(--lime); color: #1e1e1e; font-weight: 600; box-shadow: none; }
+:root.desk-mode .tabs button.on .badge { background: #1e1e1e; color: var(--lime); }
+
+/* small pieces */
+:root.desk-mode .chip-meta { background: var(--s2); border-color: var(--line); color: var(--text-2); }
+:root.desk-mode .badge { background: var(--s3); color: var(--text-2); }
+:root.desk-mode .spinner { border-color: rgb(var(--ink-rgb) / .15); border-top-color: var(--violet); }
+:root.desk-mode .banner { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 25%, transparent); border-radius: 18px; }
+:root.desk-mode .banner.info { background: var(--violet-soft); border-color: var(--violet-line); }
+:root.desk-mode .banner.ok { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 25%, transparent); }
+:root.desk-mode .banner.bad { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 25%, transparent); }
+:root.desk-mode .sk { background: linear-gradient(90deg, var(--s2) 25%, var(--s3) 37%, var(--s2) 63%); background-size: 400% 100%; }
+
+/* ============ the mark (logo and loader), as in the Tracker */
+.dmark { display: block; overflow: visible; }
+.dmark .mk-s0 { stop-color: var(--logo, #6037d7); stop-opacity: 0; }
+.dmark .mk-s1 { stop-color: var(--logo, #6037d7); stop-opacity: .55; }
+.dmark .lb { fill: var(--logo, #6037d7); transform-box: fill-box; transform-origin: right center; animation: dmk-dash .62s cubic-bezier(.12, .9, .25, 1) both; }
+.dmark .lb1 { animation-delay: .12s; } .dmark .lb2 { animation-delay: .2s; }
+.dmark .lt { opacity: 0; transform-box: fill-box; transform-origin: right center; animation: dmk-trail .62s cubic-bezier(.2, .7, .2, 1) both; }
+.dmark .lt1 { animation-delay: .18s; } .dmark .lt2 { animation-delay: .26s; }
+.dmark .sl { opacity: 0; transform-box: fill-box; transform-origin: left center; animation: dmk-zip .7s cubic-bezier(.3, .6, .2, 1) both; }
+.dmark .sl.lime { fill: #ddff00; }
+.dmark .sl2 { animation-delay: .06s; } .dmark .sl3 { animation-delay: .12s; } .dmark .sl4 { animation-delay: .18s; }
+.dmark .mk-shine { transform: translateX(-160px); animation: dmk-shine .75s .78s cubic-bezier(.45, 0, .2, 1) both; }
+.dmark.loop .lb { animation: dmk-dash .62s cubic-bezier(.12, .9, .25, 1) both, dmk-rev 1.4s 1.25s cubic-bezier(.3, 0, .2, 1) infinite; }
+.dmark.loop .lb2 { animation-delay: .2s, 1.31s; }
+.dmark.loop .mk-shine { animation: dmk-shine .75s .78s cubic-bezier(.45, 0, .2, 1) both, dmk-shine 1.4s 2s cubic-bezier(.45, 0, .2, 1) infinite; }
+a:hover > .dmark .lb, button:hover > .dmark .lb { animation: dmk-kick .5s cubic-bezier(.3, 0, .2, 1); }
+a:hover > .dmark .lb2 { animation-delay: .06s; }
+@keyframes dmk-dash { 0% { transform: translateX(-260%) scaleX(2.4); opacity: 0; } 22% { opacity: 1; } 64% { transform: translateX(7%) scaleX(1.16); } 82% { transform: translateX(-2.5%) scaleX(.96); } 100% { transform: none; opacity: 1; } }
+@keyframes dmk-trail { 0% { opacity: 0; transform: translateX(-70%) scaleX(.3); } 35% { opacity: 1; } 100% { opacity: 0; transform: translateX(35%) scaleX(1); } }
+@keyframes dmk-zip { 0% { opacity: 0; transform: translateX(-30%) scaleX(.25); } 30% { opacity: .9; } 100% { opacity: 0; transform: translateX(150%) scaleX(1.1); } }
+@keyframes dmk-shine { from { transform: translateX(-160px); } to { transform: translateX(560px); } }
+@keyframes dmk-rev { 0%, 55%, 100% { transform: none; } 70% { transform: translateX(11%) scaleX(1.14); } 85% { transform: translateX(-2%) scaleX(.97); } }
+@keyframes dmk-kick { 40% { transform: translateX(12%) scaleX(1.15); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .dmark .lb, .dmark .lt, .dmark .sl, .dmark .mk-shine { animation: none !important; } .dmark .lt, .dmark .sl { opacity: 0 !important; } }
+
+.dboot { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; align-content: center; gap: 22px; padding: 24px; text-align: center; background: var(--bg); }
+.dboot-mark { width: clamp(120px, 16vw, 176px); height: auto; }
+.dboot-msg { max-width: 340px; color: var(--text-2); font-size: 13.5px; }
+.dboot-msg b { display: block; color: var(--text); font-weight: 600; margin-bottom: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

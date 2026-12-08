@@ -86,7 +86,7 @@ export default function ProductionBoard() {
       <div className="prod-layout">
       <div className="prod-main">
       {cards.length === 0 && !who ? <Empty title="Nothing approved yet" icon={<Icon.board />}><p>When a client approves a script, it shows up here under Ready for production.</p></Empty> : (
-        <div className="kanban" style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(240px, 1fr))` }}>
+        <div className="kanban">
           {cols.map((col) => {
             const list = cards.filter((c) => c.s.production!.status === col).sort((a, b) => (a.s.production!.due || "9").localeCompare(b.s.production!.due || "9"));
             return (

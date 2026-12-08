@@ -8,7 +8,7 @@ import {
   ROLE_LABEL, Stage, STAGE_KEY, STAGE_LABEL, STAGES,
 } from "../api";
 import { useDesk } from "../DeskApp";
-import { Empty, Pill, SlotPill, typeOf, useDebounced } from "../components";
+import { Avatar, Empty, Pill, SlotPill, typeOf, useDebounced } from "../components";
 
 type View = { id: string; label: string; stages?: Stage[]; due?: string; mine?: boolean };
 
@@ -78,6 +78,22 @@ export default function Orders({ preset }: { preset?: "my" }) {
     return () => { alive = false; };
   }, [params, tick]);
 
+  // headline numbers: same filters as the list (search, type, client, manager, mine) but not the view or stage
+  const kpiQs = useMemo(() => {
+    const p = new URLSearchParams();
+    ["q", "type", "client", "kam"].forEach((k) => get(k) && p.set(k, get(k)));
+    if (mine) p.set("mine", "true");
+    p.set("size", "1");
+    return p.toString();
+  }, [sp, mine]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [kpi, setKpi] = useState<{ counts: OrderPage["counts"]; overdue: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    Promise.all([desk.get<OrderPage>(`/orders?${kpiQs}`), desk.get<OrderPage>(`/orders?${kpiQs}&due=overdue`)])
+      .then(([a, b]) => { if (alive) setKpi({ counts: a.counts, overdue: b.total }); }).catch(() => {});
+    return () => { alive = false; };
+  }, [kpiQs, tick]);
+
   const [clients, setClients] = useState<Client[]>([]);
   const [users, setUsers] = useState<DeskUser[]>([]);
   useEffect(() => { desk.get<Client[]>("/clients").then(setClients).catch(() => {}); desk.get<DeskUser[]>("/users").then(setUsers).catch(() => {}); }, []);
@@ -122,21 +138,16 @@ export default function Orders({ preset }: { preset?: "my" }) {
         </div>
       </div>
 
-      <div className="ostats" role="group" aria-label="Orders by stage">
-        {STAGES.map((k) => (
-          <button key={k} className={`ostat s-${STAGE_KEY[k]} ${stage === k ? "on" : ""}`} aria-pressed={stage === k} onClick={() => set({ stage: stage === k ? "" : k })}>
-            <b>{(counts[k] ?? 0).toLocaleString("en-IN")}</b><span>{STAGE_LABEL[k]}</span>
-          </button>
-        ))}
-      </div>
+      {preset !== "my" && <Kpis role={me.role} kpi={kpi} view={view.id} onView={(id) => set({ view: id === "all" || id === view.id ? "" : id, stage: "" })} />}
 
-      <div className="oviews" role="tablist" aria-label="Saved views">
+      <div className="oviews" role="tablist" aria-label="Views">
         {views.map((v) => <button key={v.id} role="tab" aria-selected={view.id === v.id && !stage} className={view.id === v.id && !stage ? "on" : ""} onClick={() => set({ view: v.id === "all" ? "" : v.id, stage: "" })}>{v.label}</button>)}
-        {preset !== "my" && me.role !== "client" && <label className="omine"><input type="checkbox" checked={mine} onChange={(e) => set({ mine: e.target.checked ? "1" : "" })} /> Only mine</label>}
+        {preset !== "my" && me.role !== "client" && <label className="omine"><input type="checkbox" role="switch" checked={mine} onChange={(e) => set({ mine: e.target.checked ? "1" : "" })} /><i aria-hidden /> Only mine</label>}
       </div>
 
       <div className="ofilters">
         <label className="search grow"><Icon.search /><input type="search" placeholder="Search order, brand, product or account manager" value={qIn} onChange={(e) => setQIn(e.target.value)} aria-label="Search orders" /></label>
+        <select value={stage} onChange={(e) => set({ stage: e.target.value })} aria-label="Stage"><option value="">All stages</option>{STAGES.map((k) => <option key={k} value={k}>{STAGE_LABEL[k]} ({(counts[k] ?? 0).toLocaleString("en-IN")})</option>)}</select>
         <select value={get("type")} onChange={(e) => set({ type: e.target.value })} aria-label="Creative type"><option value="">All types</option>{catalog.types.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
         <select value={get("client")} onChange={(e) => set({ client: e.target.value })} aria-label="Client"><option value="">All clients</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         {!mine && <select value={get("kam")} onChange={(e) => set({ kam: e.target.value })} aria-label="Account manager"><option value="">All account managers</option>{kams.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>}
@@ -165,11 +176,11 @@ export default function Orders({ preset }: { preset?: "my" }) {
               <div key={r.id} role="row" className={`or ${sel.has(r.id) ? "sel" : ""}`} onClick={() => setPeek(r)} tabIndex={0}
                    onKeyDown={(e) => { if (e.key === "Enter") nav(`/desk/p/${r.id}`); if (e.key === " ") { e.preventDefault(); setPeek(r); } }}>
                 <span className="ock" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${r.title}`} checked={sel.has(r.id)} onChange={() => { const n = new Set(sel); n.has(r.id) ? n.delete(r.id) : n.add(r.id); setSel(n); }} /></span>
-                <span className="oc-title"><Link to={`/desk/p/${r.id}`} className="otitle" tabIndex={-1} onClick={(e) => e.stopPropagation()}><b>{r.title}</b></Link><small>{r.client_name} · {t?.short || r.creative_type}{tier ? ` · ${tier.label}` : ""}</small></span>
+                <span className="oc-title"><Avatar name={r.client_name} /><span className="oc-tt"><Link to={`/desk/p/${r.id}`} className="otitle" tabIndex={-1} onClick={(e) => e.stopPropagation()}><b>{r.title}</b></Link><small>{r.client_name} · {t?.short || r.creative_type}{tier ? ` · ${tier.label}` : ""}</small></span></span>
                 <span className="oc-stage"><Pill k={STAGE_KEY[r.stage]}>{STAGE_LABEL[r.stage]}</Pill>{r.revisions > 0 && <small className="muted"> {r.revisions} revision{r.revisions > 1 ? "s" : ""}</small>}</span>
                 <span className="oc-prog">{r.total ? <><span className="omini"><i style={{ width: `${(r.n_delivered / r.total) * 100}%` }} className="d" /><i style={{ width: `${((r.n_approved - r.n_delivered) / r.total) * 100}%` }} className="a" /></span><small>{r.n_approved}/{r.total} approved</small></> : <small className="muted">Not submitted</small>}</span>
-                <span className="oc-kam">{r.kam_name || <span className="muted">-</span>}</span>
-                <span className={`oc-due ${late ? "late" : ""}`}>{r.due_date ? fmtDate(r.due_date) : <span className="muted">-</span>}{late && <small> overdue</small>}</span>
+                <span className="oc-kam">{r.kam_name ? <><Avatar name={r.kam_name} small person />{r.kam_name}</> : <span className="muted">-</span>}</span>
+                <span className={`oc-due ${late ? "late" : ""}`}>{r.due_date ? fmtDate(r.due_date) : <span className="muted">-</span>}{late && <small>Overdue</small>}</span>
                 <span className="oc-upd muted">{timeAgo(r.updated_at)}</span>
               </div>
             );
@@ -191,6 +202,30 @@ export default function Orders({ preset }: { preset?: "my" }) {
       {sel.size > 0 && <BulkBar ids={[...sel]} kams={kams} onDone={() => { setSel(new Set()); reload(); }} onClear={() => setSel(new Set())} />}
       {peek && <QuickView row={peek} onClose={() => setPeek(null)} onChanged={reload} />}
     </>
+  );
+}
+
+/** Four headline numbers; each opens its view. The first (what needs you) is the highlighted one. */
+function Kpis({ role, kpi, view, onView }: { role: string; kpi: { counts: OrderPage["counts"]; overdue: number } | null; view: string; onView: (id: string) => void }) {
+  const c = kpi?.counts || {};
+  const sum = (...k: Stage[]) => k.reduce((a, x) => a + (c[x] || 0), 0);
+  const actionSub: Record<string, string> = { kam: "drafts, missing details and revisions", writer: "scripts to write or revise", production: "approved and in production" };
+  const cards = [
+    { id: "action", label: "Needs action", n: sum(...actionStages(role)), sub: actionSub[role] || "missing details, scripts, revisions, production", icon: <Icon.inbox />, hero: true },
+    { id: "client", label: "With client", n: sum("review", "changes"), sub: `${(c.changes || 0).toLocaleString("en-IN")} asked for changes`, icon: <Icon.user /> },
+    { id: "prod", label: "In production", n: sum("ready", "production"), sub: `${(c.ready || 0).toLocaleString("en-IN")} ready to assign`, icon: <Icon.film /> },
+    { id: "overdue", label: "Overdue", n: kpi?.overdue ?? 0, sub: "past the delivery date", icon: <Icon.clock />, bad: (kpi?.overdue ?? 0) > 0 },
+  ];
+  return (
+    <div className="okpis" role="group" aria-label="At a glance">
+      {cards.map((k) => (
+        <button key={k.id} className={`okpi ${k.hero ? "hero" : ""} ${k.bad ? "bad" : ""} ${view === k.id ? "on" : ""}`} aria-pressed={view === k.id} onClick={() => onView(k.id)}>
+          <span className="okpi-head"><span className="okpi-ic">{k.icon}</span><span className="okpi-label">{k.label}</span><span className="okpi-go"><Icon.upright /></span></span>
+          <b className="okpi-n">{kpi ? k.n.toLocaleString("en-IN") : "–"}</b>
+          <small>{k.sub}</small>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -221,7 +256,7 @@ function BulkBar({ ids, kams, onDone, onClear }: { ids: string[]; kams: DeskUser
     } catch (e) { toast((e as Error).message, "error"); } finally { setBusy(false); }
   };
   const titles: Record<BulkAction, string> = { set_due: "Set the delivery date", set_kam: "Hand to an account manager", production: "Move production stage", submit: "Submit briefs", duplicate: "Duplicate", delete: "Delete" };
-  return (
+  return createPortal(
     <>
       <div className="obulk" role="toolbar" aria-label="Bulk actions">
         <b>{ids.length} selected</b>
@@ -242,7 +277,7 @@ function BulkBar({ ids, kams, onDone, onClear }: { ids: string[]; kams: DeskUser
         {act === "production" && <><p className="muted">Only approved creatives move. "Delivered" needs a delivery link on the creative.</p><select value={value} onChange={(e) => setValue(e.target.value)} autoFocus aria-label="Production stage"><option value="">Choose…</option>{PROD_ORDER.map((s) => <option key={s} value={s}>{PROD_LABEL[s]}</option>)}</select></>}
         {act === "delete" && <p className="muted">Orders are removed for everyone. {me.role === "admin" ? "" : "You can delete only your own drafts; others are skipped."}</p>}
       </Modal>}
-    </>
+    </>, document.body
   );
 }
 

@@ -13,7 +13,7 @@ interface Report {
   approval_days: { count: number; median: number | null; p90: number | null };
 }
 
-const SERIES = [["requested", "Requested", "var(--text-3)"], ["approved", "Approved", "var(--violet)"], ["delivered", "Delivered", "var(--st-done)"]] as const;
+const SERIES = [["requested", "Requested", "var(--line-3)"], ["approved", "Approved", "var(--violet)"], ["delivered", "Delivered", "var(--good-fill)"]] as const;
 
 /** Monday of the week a date falls in (ISO date string). */
 function weekOf(d: string) { const x = new Date(d + "T00:00:00"); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toISOString().slice(0, 10); }

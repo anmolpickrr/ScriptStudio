@@ -29,6 +29,13 @@ A new client link switches the old one off immediately.
 - **Production** (approved deliverables only): Ready for production → Assigned → In production → Internal review → Delivered
   (needs a delivery link).
 
+## Look
+
+Brief Desk uses the Creative Ops Tracker's look: its palette (Cloud Dancer background, lime highlight, violet
+accents), Outfit headings, and its animated two-bar mark as the logo, loader and favicon
+(`frontend/public/brief-desk-icon.svg`, `frontend/src/desk/Mark.tsx`). The theme lives in `frontend/src/desk/theme.css`
+and applies only while Brief Desk is open (`html.desk-mode`), so ScriptStudio's own pages keep their look.
+
 ## Orders, reports and activity
 
 The sidebar holds **My work** (what needs you now), **Orders** (every requirement), **Production**, **Reports**,

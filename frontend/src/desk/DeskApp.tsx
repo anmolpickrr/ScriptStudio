@@ -2,8 +2,7 @@
 // ScriptStudio pages (own sign-in, own data); shares only the look and the UI kit.
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { ErrorBoundary, Icon, IstTime, Menu, PageSkeleton, Spinner, ThemeButton, useToast } from "../components/ui";
-import logoUrl from "../assets/logo.svg";
+import { ErrorBoundary, Icon, Menu, PageSkeleton, Spinner, ThemeButton, useToast } from "../components/ui";
 import { can, Catalog, desk, getToken, Me, OrderPage, ROLE_LABEL, setToken } from "./api";
 import Orders from "./pages/Orders";
 import Reports, { ActivityPage } from "./pages/Reports";
@@ -14,6 +13,8 @@ import Clients from "./pages/Clients";
 import People from "./pages/People";
 import ClientHome from "./pages/ClientHome";
 import ClientProject from "./pages/ClientProject";
+import { DeskLoader, Mark, useDeskChrome } from "./Mark";
+import "./theme.css";
 import "./desk.css";
 
 interface Ctx { me: Me; catalog: Catalog; signOut: () => void }
@@ -25,6 +26,7 @@ export default function DeskApp() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [error, setError] = useState("");
   const loc = useLocation();
+  useDeskChrome();
 
   const [slow, setSlow] = useState(false);
   const load = useCallback(async () => {
@@ -50,10 +52,8 @@ export default function DeskApp() {
   const signIn = (token: string, user: Me) => { setToken(token); setMe(user); };
   const signOut = () => { setToken(""); setMe(null); };
 
-  if (error) return <div className="center"><div className="card empty" style={{ maxWidth: 440 }}><h2>We can't reach Brief Desk</h2><p>{error} If the server was asleep, it may need another minute.</p><button className="btn primary" onClick={load}>Try again</button></div></div>;
-  if (!catalog || me === undefined) return (
-    <div className="center"><div className="boot-msg"><Spinner />{slow && <p>Waking up the server…<small>The free plan sleeps when no one is using it. This can take up to a minute.</small></p>}</div></div>
-  );
+  if (error) return <DeskLoader><b>We can't reach Brief Desk</b>{error} If the server was asleep, it may need another minute.<div style={{ marginTop: 14 }}><button className="btn primary" onClick={load}>Try again</button></div></DeskLoader>;
+  if (!catalog || me === undefined) return <DeskLoader>{slow && <><b>Waking up the server…</b>The free plan sleeps when no one is using it. This can take up to a minute.</>}</DeskLoader>;
   if (loc.pathname.startsWith("/desk/join")) return <JoinLink onIn={signIn} />;
   if (loc.pathname.startsWith("/desk/invite")) return <InviteAccept onIn={signIn} />;
   if (!me) return <SignIn onIn={signIn} />;
@@ -113,11 +113,13 @@ function Shell() {
       </>)}
     </Menu>
   );
+  const newBrief = can(me, "briefs");
   return (
     <div className={`app shell desk ${side ? "has-side" : ""}`}>
       {side && (
         <aside className="dside" aria-label="Brief Desk">
-          <NavLink className="dside-brand" to="/desk" aria-label="Brief Desk home"><img src={logoUrl} alt="ScriptStudio by fastrr" /><span>Brief Desk</span></NavLink>
+          <NavLink className="dside-brand" to="/desk" aria-label="Brief Desk home"><Mark className="dside-mark" /><span><b>Brief Desk</b><small>Creative Ops</small></span></NavLink>
+          {newBrief && <NavLink to="/desk/briefs/new" className="btn primary block dside-new"><Icon.plus /> New brief</NavLink>}
           <nav className="dside-nav">
             {groups.map(([label, items]) => (
               <div key={label} className="dside-group">
@@ -126,24 +128,25 @@ function Shell() {
               </div>
             ))}
           </nav>
-          <div className="dside-me">
-            <span className="dside-av" aria-hidden>{me.name.slice(0, 1).toUpperCase()}</span>
-            <span className="grow"><b>{me.name}</b><small>{me.owner ? "Main admin" : ROLE_LABEL[me.role]}</small></span>
-            <button className="btn ghost icon sm" onClick={signOut} aria-label="Sign out" title="Sign out"><Icon.back /></button>
+          <div className="dside-foot">
+            <div className="dside-me">
+              <span className="dside-av" aria-hidden>{me.name.slice(0, 1).toUpperCase()}</span>
+              <span className="grow"><b>{me.name}</b><small>{me.owner ? "Main admin" : ROLE_LABEL[me.role]}</small></span>
+            </div>
+            <div className="dside-actions">
+              <ThemeButton />
+              <a className="btn sm ghost" href={`${import.meta.env.BASE_URL}`} title="Open ScriptStudio, the AI script writer">ScriptStudio</a>
+              <button className="btn sm ghost" onClick={signOut}>Sign out</button>
+            </div>
           </div>
         </aside>
       )}
-      <header className="topnav">
-        <span className="logo-chip"><NavLink className="brand small" to="/desk" aria-label="Brief Desk home"><img src={logoUrl} alt="ScriptStudio by fastrr" /></NavLink></span>
-        <span className="desk-tag">Brief Desk</span>
-        <nav className="icon-nav desk-nav" aria-label="Brief Desk navigation">
-          {flat.slice(0, 5).map((n) => <NavLink key={n.to} to={n.to} end={n.end} title={n.label}>{n.icon}<span>{n.label}</span></NavLink>)}
-        </nav>
-        <div className="nav-right">
-          <IstTime />
+      <header className="dhead">
+        <NavLink className="dhead-brand" to="/desk" aria-label="Brief Desk home"><Mark className="dhead-mark" /><b>Brief Desk</b></NavLink>
+        <div className="dhead-tools">
           <ThemeButton />
           {account}
-          {can(me, "briefs") && <NavLink to="/desk/briefs/new" className="btn primary nav-new"><Icon.plus /> <span>New brief</span></NavLink>}
+          {newBrief && <NavLink to="/desk/briefs/new" className="btn primary dhead-new"><Icon.plus /> <span>New brief</span></NavLink>}
         </div>
       </header>
       <main className="content">
@@ -169,10 +172,12 @@ function Shell() {
           </div>
         </ErrorBoundary>
       </main>
-      <nav className="tabbar" aria-label="Brief Desk navigation">
-        {(side ? [flat[0], flat[1], ...flat.slice(2).filter((n) => n.to === "/desk/production" || n.to === "/desk/reports")].slice(0, 4) : flat).map((n) => <NavLink key={n.to} to={n.to} end={n.end}>{n.icon}<span>{n.label}</span></NavLink>)}
-        {can(me, "briefs") && <NavLink to="/desk/briefs/new" className="tab-new" aria-label="New brief"><Icon.plus /></NavLink>}
-      </nav>
+      {side && (
+        <nav className="tabbar dtabbar" aria-label="Brief Desk navigation">
+          {(side ? [flat[0], flat[1], ...flat.slice(2).filter((n) => n.to === "/desk/production" || n.to === "/desk/reports")].slice(0, 4) : flat).map((n) => <NavLink key={n.to} to={n.to} end={n.end}>{n.icon}<span>{n.label}</span></NavLink>)}
+          {newBrief && <NavLink to="/desk/briefs/new" className="tab-new" aria-label="New brief"><Icon.plus /></NavLink>}
+        </nav>
+      )}
     </div>
   );
 }
@@ -183,8 +188,7 @@ function AuthFrame({ children }: { children: React.ReactNode }) {
   return (
     <div className="desk-auth">
       <div className="desk-auth-card card">
-        <div className="logo-chip" style={{ width: "fit-content" }}><img src={logoUrl} alt="ScriptStudio by fastrr" style={{ width: 120 }} /></div>
-        <div className="eyebrow" style={{ marginTop: 22 }}><Icon.shield /> Brief Desk</div>
+        <div className="dauth-brand"><Mark className="dauth-mark" /><span><b>Brief Desk</b><small>Creative Ops · FASTRR</small></span></div>
         {children}
       </div>
       <div className="desk-auth-side">

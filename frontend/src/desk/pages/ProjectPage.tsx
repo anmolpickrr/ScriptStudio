@@ -41,7 +41,7 @@ export default function ProjectPage() {
   return (
     <>
       {askUi}
-      <Link to="/desk" className="link-arrow back"><Icon.back /> Dashboard</Link>
+      <Link to="/desk" className="link-arrow back"><Icon.back /> Orders</Link>
       <div className="page-head proj-head">
         <div className="grow">
           <div className="eyebrow">{p.client?.name || p.client_name} · {t.label}{tier ? ` · ${tier.label}` : ""}</div>

@@ -7,6 +7,15 @@ import {
 
 export const typeOf = (cat: Catalog, id: string) => cat.types.find((t) => t.id === id)!;
 
+/** Round initials, coloured from the name so the same client or person always gets the same colour. */
+const AV_COLORS = ["#685bc7", "#ff5a26", "#8aa000", "#2f8f83", "#c9a227", "#b84a8f", "#4a7fd1", "#a99fe6", "#ffa27f", "#5a5852"];
+export function Avatar({ name, small, person }: { name: string; small?: boolean; person?: boolean }) {
+  const words = (name || "?").trim().split(/\s+/);
+  const ini = (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : words[0][1] || "")).toUpperCase();
+  let h = 0; for (const ch of name || "") h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return <span className={`dav ${small ? "sm" : ""} ${person ? "round" : ""}`} style={{ "--av": AV_COLORS[h % AV_COLORS.length] } as React.CSSProperties} aria-hidden>{ini}</span>;
+}
+
 export function Pill({ k, children }: { k: string; children: ReactNode }) {
   return <span className={`dpill s-${k}`}><i />{children}</span>;
 }
