@@ -116,7 +116,7 @@ export function ActivityPage() {
     <>
       <div className="page-head"><div className="grow"><div className="eyebrow">Admin</div><h1>Activity</h1><p>Everything that happened on every order, newest first.</p></div></div>
       <label className="search" style={{ maxWidth: 460, marginBottom: 14 }}><Icon.search /><input type="search" placeholder="Search by order, person or action" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search activity" /></label>
-      {!items ? <PageSkeleton /> : items.length === 0 ? <Empty title="No activity yet">{q ? "Nothing matches that search." : "Actions on orders appear here as they happen."}</Empty> : (
+      {!items ? <PageSkeleton /> : items.length === 0 ? <Empty title={q ? "No matches" : "No activity yet"}>{q ? "Try a client, order or person's name." : "Actions on orders appear here as they happen."}</Empty> : (
         <div className="card afeed">
           {[...byDay.entries()].map(([d, list], di) => (
             <section className="aday" key={d}><h4>{d}</h4><ol className="tl">{list.map((a, i) => (

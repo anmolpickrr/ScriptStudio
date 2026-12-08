@@ -93,6 +93,7 @@
 :root.desk-mode[data-theme="dark"] input[type=date] { color-scheme: dark; }
 :root.desk-mode .search { border-radius: 999px; background: var(--s1); border-color: var(--line); padding: 0 16px; }
 :root.desk-mode .search:focus-within { border-color: var(--violet); box-shadow: 0 0 0 4px var(--violet-soft); }
+:root.desk-mode .search input, :root.desk-mode .search input:focus, :root.desk-mode .search input:focus-visible { border: 0; outline: none; box-shadow: none; background: transparent; }
 
 /* segmented controls: sunken track, lime when on (Tracker .seg.small) */
 :root.desk-mode :is(.tabs, .seg-mini) { background: var(--s3); border: 1px solid var(--line); border-radius: 999px; padding: 4px; gap: 2px; }
@@ -141,3 +142,8 @@ a:hover > .dmark .lb2 { animation-delay: .06s; }
 .dboot-msg { max-width: 340px; color: var(--text-2); font-size: 13.5px; }
 .dboot-msg b { display: block; color: var(--text); font-weight: 600; margin-bottom: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* empty states: a small round icon badge (some icons carry no size of their own and would fill the card) */
+:root.desk-mode .empty .art { width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 50%; background: var(--s3); color: var(--text-2); display: grid; place-items: center; font-size: 0; animation: none; }
+:root.desk-mode .empty .art svg { width: 24px; height: 24px; }
+:root.desk-mode .empty p, :root.desk-mode .empty { font-size: 14px; }
