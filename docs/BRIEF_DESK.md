@@ -33,14 +33,20 @@ A new client link switches the old one off immediately.
 
 Brief Desk has its own look. It is linked to the FASTRR family only by the two-bar mark: the logo, loader and favicon
 (`frontend/public/brief-desk-icon.svg`, `frontend/src/desk/Mark.tsx`).
-- **Colours:** the mark's blue (#6037D7) is the primary colour, on cool neutral surfaces, in light and dark.
+- **Colours:** the mark's blue (#6037D7) is the primary colour, on a soft slate-blue background with frosted panels,
+  in light and dark.
 - **Type:** headings use Bricolage Grotesque (shared with ScriptStudio); text uses Figtree.
-- **Layout on desktop:** a floating sidebar (logo, New brief, pages, and **Write Script**, which opens ScriptStudio's
-  new-script page; ScriptStudio then shows a **Brief Desk** button to come back). It collapses to icons and remembers
-  the choice. The header holds a search across all orders (press `/` to focus it) and the account menu.
+- **Layout on desktop:** a slim icon rail (logo, New brief, pages, and **Write Script**, which opens ScriptStudio's
+  new-script page; ScriptStudio then shows a **Brief Desk** button to come back). The active page's icon sits in a
+  round notch cut into the rail's edge; names show as tooltips. The header holds a search across all orders (press
+  `/` to focus it) and the account menu.
+- **Orders:** a big two-line greeting with live stats above it (today's date, open orders, due this week). Below it
+  are tiles, each with a visual area on top and a label strip with a round action button: Up next as the large
+  tile, four number tiles (each with a ring for its share of open orders) and Due this week. Views and filters are
+  outlined pills.
 - **Dates:** every date field opens Brief Desk's own calendar (keyboard: arrows, Page Up/Down, Enter, Esc). Below 1081px there is a slim header and
   a floating tab bar.
-- **Motion:** the active page highlight slides in the rail, in the tab bar and in the Orders views. Pages rise in,
+- **Motion:** the rail's notch slides between pages, the active highlight slides in the tab bar and in the Orders views. Pages rise in,
   rows fade in, numbers count up, and menus, dialogs and the order preview pop or slide in. All of this is switched off
   when the system asks for reduced motion.
 

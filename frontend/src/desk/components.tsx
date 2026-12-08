@@ -591,6 +591,6 @@ export function DateInput({ value, onChange, id, style, placeholder = "Pick a da
   );
 }
 
-function CalIcon() {
+export function CalIcon() {
   return <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>;
 }

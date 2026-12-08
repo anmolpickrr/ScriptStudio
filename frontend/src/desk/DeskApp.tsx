@@ -1,6 +1,6 @@
 // Brief Desk: client briefs → script options → client approval → production. Lives at /desk, separate from the
 // ScriptStudio pages (own sign-in, own data); shares only the look and the UI kit.
-import { createContext, FormEvent, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, CSSProperties, FormEvent, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ErrorBoundary, Icon, Menu, PageSkeleton, Spinner, ThemeButton, useToast } from "../components/ui";
 import { can, Catalog, desk, getToken, Me, OrderPage, ROLE_LABEL, setToken } from "./api";
@@ -105,18 +105,24 @@ function Shell() {
   const flat = groups.flatMap(([, g]) => g);
   const side = me.role !== "client";
   const nav = useNavigate();
-  const railRef = useRef<HTMLElement>(null);
-  const tabRef = useRef<HTMLElement>(null);
-  const [mini, setMiniState] = useState(() => {
-    const v = localStorage.getItem("desk:rail");
-    return v ? v === "mini" : window.innerWidth < 1320;
-  });
-  useEffect(() => {
-    document.documentElement.classList.toggle("desk-rail-mini", side && mini);
-    return () => document.documentElement.classList.remove("desk-rail-mini");
-  }, [side, mini]);
-  const setMini = (v: boolean) => { setMiniState(v); localStorage.setItem("desk:rail", v ? "mini" : "full"); };
-  const railInd = useIndicator(railRef, "a.active", [loc.pathname, mini]);
+    const tabRef = useRef<HTMLElement>(null);
+  // the rail is icons only; the active icon sits in a round notch cut into the rail's edge, which slides between links
+  const asideRef = useRef<HTMLElement>(null);
+  const [notch, setNotch] = useState<{ y: number; on: boolean; first: boolean }>({ y: 0, on: false, first: true });
+  useLayoutEffect(() => {
+    const a = asideRef.current;
+    if (!a) return;
+    const place = () => {
+      const t = a.querySelector<HTMLElement>("a.drail-item.active, a.drail-new.active");
+      if (!t) { setNotch((n) => ({ ...n, on: false })); return; }
+      const b = a.getBoundingClientRect(), r = t.getBoundingClientRect();
+      setNotch((n) => ({ y: r.top - b.top + r.height / 2, on: true, first: !n.on && n.first }));
+    };
+    place();
+    const ro = new ResizeObserver(place); ro.observe(a);
+    return () => ro.disconnect();
+  }, [loc.pathname, side]);
+  useEffect(() => { if (notch.first && notch.on) { const t = setTimeout(() => setNotch((n) => ({ ...n, first: false })), 50); return () => clearTimeout(t); } }, [notch]);
   const tabInd = useIndicator(tabRef, "a.active", [loc.pathname]);
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -148,32 +154,29 @@ function Shell() {
   );
   const newBrief = can(me, "briefs");
   return (
-    <div className={`app shell desk ${side ? "has-side" : ""} ${side && mini ? "rail-mini" : ""}`}>
+    <div className={`app shell desk ${side ? "has-side" : ""} `}>
       {side && (
-        <aside className={`drail ${mini ? "mini" : ""}`} aria-label="Brief Desk">
-          <div className="drail-top">
-            <NavLink className="drail-logo" to="/desk" aria-label="Brief Desk home"><Mark className="drail-mark" /></NavLink>
-            <button className="drail-toggle" onClick={() => setMini(!mini)} aria-label={mini ? "Expand the sidebar" : "Collapse the sidebar"} aria-expanded={!mini} title={mini ? "Expand" : "Collapse"}><Icon.back /></button>
-          </div>
-          {newBrief && <NavLink to="/desk/briefs/new" className="drail-new" title="New brief"><Icon.plus /><span className="drail-l">New brief</span></NavLink>}
-          <nav className="drail-nav" ref={railRef}>
-            <span className="drail-ind" style={railInd} aria-hidden />
+        <aside ref={asideRef} className={`drail ${notch.on ? "has-notch" : ""} ${notch.first ? "no-anim" : ""}`} aria-label="Brief Desk"
+          style={{ "--ny": `${notch.y}px` } as CSSProperties}>
+          <span className="drail-notch" aria-hidden />
+          <NavLink className="drail-logo" to="/desk" end aria-label="Brief Desk home"><Mark className="drail-mark" /></NavLink>
+          {newBrief && <NavLink to="/desk/briefs/new" className="drail-new" aria-label="New brief"><Icon.plus /><span className="drail-tip">New brief</span></NavLink>}
+          <nav className="drail-nav">
             {groups.map(([label, items]) => (
               <div key={label} className="drail-group" role="group" aria-label={label || undefined}>
-                {label && <span className="drail-label">{label}</span>}
                 {items.map((n) => (
-                  <NavLink key={n.to} to={n.to} end={n.end} className="drail-item" title={mini ? n.label : undefined}>
+                  <NavLink key={n.to} to={n.to} end={n.end} className="drail-item">
                     <span className="drail-ic">{n.icon}</span>
-                    <span className="drail-l">{n.label}</span>
-                    {n.badge ? <i className="drail-badge">{n.badge > 99 ? "99+" : n.badge}</i> : null}
+                    <span className="drail-tip">{n.label}</span>
+                    {n.badge ? <i className="drail-badge" aria-label={`${n.badge} waiting`}>{n.badge > 99 ? "99+" : n.badge}</i> : null}
                   </NavLink>
                 ))}
               </div>
             ))}
           </nav>
           <div className="drail-foot">
-            <NavLink className="drail-item" to="/new?from=desk" title="Write Script: open ScriptStudio">
-              <span className="drail-ic"><Icon.pen /></span><span className="drail-l">Write Script</span>
+            <NavLink className="drail-item" to="/new?from=desk">
+              <span className="drail-ic"><Icon.pen /></span><span className="drail-tip">Write Script<small>Opens ScriptStudio</small></span>
             </NavLink>
           </div>
         </aside>

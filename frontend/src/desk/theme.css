@@ -3,9 +3,9 @@
    Rounded-rectangle controls, white panels with a soft layered shadow, one blue hero per page.
    Everything is scoped to html.desk-mode, which Brief Desk sets while it is open, so ScriptStudio's own pages keep their look. */
 :root.desk-mode, :root.desk-mode[data-theme="light"] {
-  --bg: #f3f4f8; --s1: #ffffff; --panel: #ffffff; --s2: #f7f8fb; --s3: #eef0f5; --s4: #e3e6ee; --inset: #f7f8fb; --glass: #ffffff;
+  --bg: #d9e0ec; --s1: #ffffff; --panel: #ffffff; --s2: #f7f8fb; --s3: #eef0f5; --s4: #e3e6ee; --inset: #f7f8fb; --glass: #ffffff;
   --line: #e6e8ef; --line-2: #d9dce6; --line-3: #b4b8c8;
-  --text: #15161c; --text-2: #434756; --text-3: #6f7385;
+  --text: #141824; --text-2: #3b4052; --text-3: #565c70;
   --ink: #15161c; --ink-rgb: 21 22 28;
   --accent: #6037d7; --accent-2: #4b25c2; --accent-fg: #ffffff; --accent-soft: #efebfd; --accent-line: #d4c9f8; --accent-rgb: 96 55 215;
   --violet: #6037d7; --violet-2: #4b25c2; --violet-soft: #efebfd; --violet-line: #d4c9f8; --violet-rgb: 96 55 215;
@@ -28,16 +28,18 @@
   --st-draft: #8b8fa0; --st-needs: #e8590c; --st-script: #6037d7; --st-review: #c2850c; --st-changes: #d13a4a;
   --st-ready: #0e9f8e; --st-prod: #2f6fd6; --st-ireview: #9c86f2; --st-done: #138a63;
   --side-w: 92px;
-  --glass-bg: rgba(255, 255, 255, .66); --glass-chip: rgba(21, 22, 28, .045); --glass-line: rgba(255, 255, 255, .9);
-  --glass-shadow: 0 1px 0 rgba(255, 255, 255, .7) inset, 0 0 0 1px rgba(21, 22, 28, .05), 0 12px 32px -18px rgba(30, 32, 60, .22);
-  --page-paint: radial-gradient(1100px 620px at 88% -12%, rgba(96, 55, 215, .13), transparent 62%),
-    radial-gradient(900px 600px at -8% 104%, rgba(14, 159, 142, .10), transparent 60%),
-    radial-gradient(700px 500px at 45% 55%, rgba(255, 170, 190, .07), transparent 65%), #eef0f6;
+  --glass-bg: rgba(255, 255, 255, .62); --glass-chip: rgba(20, 30, 60, .055); --glass-line: rgba(255, 255, 255, .85);
+  --glass-shadow: 0 1px 0 rgba(255, 255, 255, .8) inset, 0 0 0 1px rgba(40, 55, 95, .06), 0 14px 34px -20px rgba(30, 42, 80, .35);
+  --rail-bg: rgba(255, 255, 255, .86); --rail-solid: #f4f6fb; --tip-bg: #1c2133; --tip-fg: #fff;
+  --strip: rgba(255, 255, 255, .92); --tile-top: linear-gradient(160deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .18));
+  --page-paint: radial-gradient(900px 560px at 92% -10%, rgba(96, 55, 215, .16), transparent 60%),
+    radial-gradient(800px 600px at -10% 110%, rgba(120, 150, 205, .35), transparent 62%),
+    linear-gradient(165deg, #e3e8f1 0%, #d5dcea 50%, #cdd6e6 100%);
 }
 :root.desk-mode[data-theme="dark"] {
-  --bg: #0d0e13; --s1: #16171f; --panel: #16171f; --s2: #1a1c25; --s3: #21232e; --s4: #2b2e3b; --inset: #12131a; --glass: #16171f;
-  --line: #262834; --line-2: #31343f; --line-3: #4c5061;
-  --text: #eef0f6; --text-2: #c8cbd7; --text-3: #8b90a4;
+  --bg: #131826; --s1: #1a2030; --panel: #1a2030; --s2: #1e2535; --s3: #252c3e; --s4: #2f374b; --inset: #151a27; --glass: #1a2030;
+  --line: #283044; --line-2: #333c52; --line-3: #4f5973;
+  --text: #eef0f6; --text-2: #c8cbd7; --text-3: #919ab0;
   --ink: #eef0f6; --ink-rgb: 238 240 246;
   --accent: #7453f6; --accent-2: #8a6eff; --accent-fg: #ffffff; --accent-soft: rgba(138, 110, 255, .16); --accent-line: rgba(138, 110, 255, .45); --accent-rgb: 116 83 246;
   --violet: #a28cff; --violet-2: #b9a8ff; --violet-soft: rgba(138, 110, 255, .16); --violet-line: rgba(138, 110, 255, .45); --violet-rgb: 162 140 255;
@@ -53,10 +55,13 @@
   --chart-muted: #31343f; --good-fill: #8a6eff; --chart-mid: #4e3d9e;
   --st-draft: #9a9fb2; --st-needs: #ff7a45; --st-script: #a28cff; --st-review: #f0b53d; --st-changes: #ff7383;
   --st-ready: #3fd2c0; --st-prod: #6ea0ff; --st-ireview: #c4b6ff; --st-done: #4fd1a0;
-  --glass-bg: rgba(26, 27, 37, .62); --glass-chip: rgba(255, 255, 255, .06); --glass-line: rgba(255, 255, 255, .075);
+  --glass-bg: rgba(30, 37, 54, .6); --glass-chip: rgba(255, 255, 255, .06); --glass-line: rgba(255, 255, 255, .08);
   --glass-shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 16px 40px -22px rgba(0, 0, 0, .9);
-  --page-paint: radial-gradient(1000px 560px at 78% -14%, rgba(116, 83, 246, .22), transparent 62%),
-    radial-gradient(800px 520px at -6% 108%, rgba(63, 210, 192, .07), transparent 60%), #0b0c11;
+  --rail-bg: rgba(30, 37, 54, .72); --rail-solid: #1d2333; --tip-bg: #eef0f6; --tip-fg: #141824;
+  --strip: rgba(22, 27, 41, .9); --tile-top: linear-gradient(160deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .015));
+  --page-paint: radial-gradient(900px 560px at 92% -10%, rgba(116, 83, 246, .24), transparent 60%),
+    radial-gradient(800px 600px at -10% 110%, rgba(70, 100, 160, .22), transparent 62%),
+    linear-gradient(165deg, #1a2030 0%, #131826 55%, #0f131e 100%);
 }
 
 /* flat page, no gradients or glass */
