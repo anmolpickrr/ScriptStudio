@@ -126,6 +126,26 @@ class LocalStore:
             tmp.replace(path)
         return None
 
+    # ---- generic documents (used by the Brief Desk; separate folders, no effect on jobs)
+    def put_doc(self, collection, id_, data: dict):
+        d = self.root / "desk" / collection
+        d.mkdir(parents=True, exist_ok=True)
+        with self._lock:
+            tmp = d / f"{id_}.tmp"
+            tmp.write_text(json.dumps(data))
+            tmp.replace(d / f"{id_}.json")
+
+    def get_doc(self, collection, id_):
+        p = self.root / "desk" / collection / f"{id_}.json"
+        return json.loads(p.read_text()) if p.exists() else None
+
+    def list_docs(self, collection):
+        d = self.root / "desk" / collection
+        return [json.loads(p.read_text()) for p in d.glob("*.json")] if d.exists() else []
+
+    def delete_doc(self, collection, id_):
+        (self.root / "desk" / collection / f"{id_}.json").unlink(missing_ok=True)
+
     def list_approved(self, platform=None):
         items = [ApprovedScript.model_validate_json(p.read_text())
                  for p in (self.root / "approved").glob("*.json")]
@@ -213,6 +233,19 @@ class FirestoreStore:
             t.set(ref, {_fs_key(k): counts.get(_fs_key(k), 0) + 1 for k in limits}, merge=True)
             return None
         return txn(self.db.transaction())
+
+    def put_doc(self, collection, id_, data: dict):
+        self.db.collection("desk_" + collection).document(id_).set(data)
+
+    def get_doc(self, collection, id_):
+        d = self.db.collection("desk_" + collection).document(id_).get()
+        return d.to_dict() if d.exists else None
+
+    def list_docs(self, collection):
+        return [d.to_dict() for d in self.db.collection("desk_" + collection).stream()]
+
+    def delete_doc(self, collection, id_):
+        self.db.collection("desk_" + collection).document(id_).delete()
 
     def list_approved(self, platform=None):
         q = self.db.collection("approved")
@@ -336,6 +369,22 @@ class PostgresStore:
 
     def list_approved(self, platform=None):
         return [ApprovedScript.model_validate(d) for d in self._list("approved", platform)]
+
+    def put_doc(self, collection, id_, data: dict):
+        from psycopg.types.json import Jsonb
+        with self.pool.connection() as c:
+            c.execute("INSERT INTO sw_docs (collection, id, data) VALUES (%s, %s, %s) "
+                      "ON CONFLICT (collection, id) DO UPDATE SET data = EXCLUDED.data",
+                      ("desk_" + collection, id_, Jsonb(data)))
+
+    def get_doc(self, collection, id_):
+        return self._get("desk_" + collection, id_)
+
+    def list_docs(self, collection):
+        return self._list("desk_" + collection, limit=100000)
+
+    def delete_doc(self, collection, id_):
+        self._delete("desk_" + collection, id_)
 
     def consume(self, day, limits):
         from psycopg.types.json import Jsonb

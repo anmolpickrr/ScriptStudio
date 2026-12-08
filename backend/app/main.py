@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 from .config import settings
+from .desk import routes as desk_routes
 from .routes import connect as connect_routes, jobs, system
 from .store import StoreUnavailable
 
@@ -87,12 +88,13 @@ async def unhandled(request: Request, exc: Exception):
 if settings.cors_origins:
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False,
                        allow_methods=["GET", "POST", "PUT", "DELETE"],
-                       allow_headers=["Content-Type", "X-Requested-With", "X-Session-Token"],
+                       allow_headers=["Content-Type", "X-Requested-With", "X-Session-Token", "X-Desk-Token"],
                        expose_headers=["X-Session-Token", "Content-Disposition"], max_age=86400)
 
 app.include_router(system.router)
 app.include_router(jobs.router)
 app.include_router(connect_routes.router)
+app.include_router(desk_routes.router)  # Brief Desk (/desk), independent of ScriptStudio jobs
 
 # ---------------------------------------------------------------- frontend (SPA)
 STATIC = Path(settings.static_dir)

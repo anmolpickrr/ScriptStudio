@@ -68,3 +68,16 @@ def test_full_pipeline_and_library(store):
     assert store.list_approved()[0].editor_notes == "good"
     store.remove_approved("p1")
     assert store.list_approved() == []
+
+
+def test_desk_documents(store):
+    """Brief Desk documents live in their own collections and never mix with jobs."""
+    store.put_doc("projects", "p1", {"id": "p1", "brief": {"a": [1, 2]}})
+    store.put_doc("projects", "p1", {"id": "p1", "brief": {"a": [3]}})
+    store.put_doc("clients", "c1", {"id": "c1"})
+    assert store.get_doc("projects", "p1")["brief"] == {"a": [3]}
+    assert [d["id"] for d in store.list_docs("projects")] == ["p1"]
+    assert store.get_doc("projects", "nope") is None and store.list_docs("team") == []
+    store.delete_doc("projects", "p1")
+    assert store.list_docs("projects") == [] and store.get_doc("clients", "c1")
+    assert store.list_jobs() == []

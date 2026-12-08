@@ -35,6 +35,8 @@ ScriptStudio turns a **product link and a client brief** into a **production-rea
 | **Export** | Word (.docx), which opens in Google Docs, Word or Pages. Direct Google Docs export when Google sign-in is configured. HTML. |
 | **House standard** | Approve scripts into the house library. Edit the house format (sections, quality bar, editorial rules) as an admin. |
 
+**Brief Desk:** a separate page at [`/desk`](https://anmolpickrr.github.io/ScriptStudio/desk) for client briefs, script options, client approval and production hand-off, with Creative Admin, Sales/KAM and Client roles. See **[docs/BRIEF_DESK.md](docs/BRIEF_DESK.md)**.
+
 ## Stack
 
 | Layer | Tech |

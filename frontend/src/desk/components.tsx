@@ -1,0 +1,349 @@
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Icon, Modal, Spinner, timeAgo, useToast } from "../components/ui";
+import {
+  Catalog, Comment, CType, Field, fmtDate, isEmpty, missingOf, Option, OPTION_LABEL, Project, Scene, Slot, slotStage,
+  Summary, visibleField,
+} from "./api";
+
+export const typeOf = (cat: Catalog, id: string) => cat.types.find((t) => t.id === id)!;
+
+export function Pill({ k, children }: { k: string; children: ReactNode }) {
+  return <span className={`dpill s-${k}`}><i />{children}</span>;
+}
+
+export function SlotPill({ s }: { s: Slot }) {
+  const st = slotStage(s);
+  return <Pill k={st.key}>{st.label}</Pill>;
+}
+
+/** Stacked bar of where each deliverable is. */
+export function StageBar({ s }: { s: Summary }) {
+  const parts: [string, number, string][] = [
+    ["scripting", s.scripting, "Scripting"], ["client_review", s.client_review, "Pending approval"],
+    ["changes_requested", s.changes_requested, "Revisions required"],
+    ["p_in", s.in_production, "In production"], ["p_delivered", s.delivered, "Delivered"],
+  ];
+  const ready = s.approved - s.in_production - s.delivered;
+  if (ready > 0) parts.splice(3, 0, ["p_ready", ready, "Ready for production"]);
+  return (
+    <div className="stagebar" title={parts.filter((p) => p[1]).map((p) => `${p[1]} ${p[2]}`).join(" · ")}>
+      {s.total ? parts.filter((p) => p[1]).map(([k, n]) => <i key={k} className={`s-${k}`} style={{ flex: n }} />) : <i className="s-none" style={{ flex: 1 }} />}
+    </div>
+  );
+}
+
+export function Stat({ n, label, k, onClick, active }: { n: number; label: string; k: string; onClick?: () => void; active?: boolean }) {
+  return (
+    <button className={`dstat s-${k} ${active ? "on" : ""}`} onClick={onClick} disabled={!onClick}>
+      <b>{n}</b><span>{label}</span>
+    </button>
+  );
+}
+
+export function Empty({ title, children, icon }: { title: string; children?: ReactNode; icon?: ReactNode }) {
+  return <div className="card empty slim"><div className="art">{icon || <Icon.doc />}</div><h2>{title}</h2>{children}</div>;
+}
+
+// ------------------------------------------------------------------ brief form (dynamic by creative type)
+
+function UrlList({ value, onChange, placeholder }: { value: string[]; onChange: (v: string[]) => void; placeholder?: string }) {
+  const rows = value.length ? value : [""];
+  return (
+    <div className="urllist">
+      {rows.map((v, i) => (
+        <div className="row" key={i} style={{ flexWrap: "nowrap" }}>
+          <input type="url" value={v} placeholder={placeholder || "https://"} className={v && !/^https?:\/\/\S+\.\S+/.test(v) ? "invalid" : ""}
+                 onChange={(e) => { const n = [...rows]; n[i] = e.target.value; onChange(n); }} />
+          {rows.length > 1 && <button type="button" className="btn ghost icon sm" aria-label="Remove link" onClick={() => onChange(rows.filter((_, j) => j !== i))}><Icon.trash /></button>}
+        </div>
+      ))}
+      <button type="button" className="btn ghost sm" onClick={() => onChange([...rows, ""])}><Icon.plus /> Add another link</button>
+    </div>
+  );
+}
+
+export function FieldInput({ f, value, onChange }: { f: Field; value: unknown; onChange: (v: unknown) => void }) {
+  const id = `f-${f.key}`;
+  switch (f.type) {
+    case "textarea": return <textarea id={id} className="short" value={(value as string) || ""} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />;
+    case "url": {
+      const v = (value as string) || "";
+      return <input id={id} type="url" value={v} placeholder={f.placeholder || "https://drive.google.com/…"} className={v && !/^https?:\/\/\S+\.\S+/.test(v) ? "invalid" : ""} onChange={(e) => onChange(e.target.value)} />;
+    }
+    case "urls": return <UrlList value={(value as string[]) || []} onChange={onChange} placeholder={f.placeholder} />;
+    case "number": return <input id={id} type="number" min={f.min} max={f.max} value={value === undefined || value === null ? "" : String(value)} onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} />;
+    case "date": return <input id={id} type="date" value={(value as string) || ""} onChange={(e) => onChange(e.target.value)} />;
+    case "select": return (
+      <select id={id} value={(value as string) || ""} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Choose…</option>
+        {f.options!.map((o) => <option key={o}>{o}</option>)}
+      </select>
+    );
+    case "toggle": return (
+      <div className="seg-mini" style={{ marginLeft: 0 }} role="radiogroup" aria-labelledby={`l-${f.key}`}>
+        {[["Yes", true], ["No", false]].map(([l, v]) => <button type="button" key={String(l)} role="radio" aria-checked={value === v} className={value === v ? "on" : ""} onClick={() => onChange(v)}>{l as string}</button>)}
+      </div>
+    );
+    case "multi": case "checklist": {
+      const arr = (value as string[]) || [];
+      return (
+        <div className={`optgrid ${f.type}`}>
+          {f.options!.map((o) => (
+            <label key={o} className={`dopt ${arr.includes(o) ? "on" : ""}`}>
+              <input type="checkbox" checked={arr.includes(o)} onChange={() => onChange(arr.includes(o) ? arr.filter((x) => x !== o) : [...arr, o])} />{o}
+            </label>
+          ))}
+        </div>
+      );
+    }
+    default: return <input id={id} type="text" value={(value as string) || ""} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />;
+  }
+}
+
+/** The whole brief, grouped into sections, with a sticky completeness panel and a client checklist. */
+export function BriefForm({ cat, t, brief, onChange, saving, footer }: {
+  cat: Catalog; t: CType; brief: Record<string, unknown>; onChange: (b: Record<string, unknown>) => void; saving?: string; footer?: ReactNode;
+}) {
+  const toast = useToast();
+  const req = t.fields.filter((f) => f.required && visibleField(f, brief));
+  const missing = missingOf(t, brief);
+  const pct = req.length ? Math.round(((req.length - missing.length) / req.length) * 100) : 100;
+  const assets = t.fields.filter((f) => f.asset);
+  const copyChecklist = () => {
+    const lines = [`Hi! To start your ${t.label} creatives, please share:`, ""];
+    missing.forEach((f) => lines.push(`• ${f.label}${f.placeholder ? ` (e.g. ${f.placeholder})` : ""}`));
+    const optional = t.fields.filter((f) => !f.required && f.asset && visibleField(f, brief) && isEmpty(brief[f.key]));
+    if (optional.length) { lines.push("", "Nice to have:"); optional.forEach((f) => lines.push(`• ${f.label}`)); }
+    lines.push("", "Drive links work best for images and videos. Thank you!");
+    navigator.clipboard?.writeText(lines.join("\n")).then(() => toast("Checklist copied. Paste it to the client on WhatsApp or email.", "ok"), () => toast("Couldn't copy", "error"));
+  };
+  return (
+    <div className="brief-layout">
+      <div className="brief-main">
+        {cat.sections.map((sec) => {
+          const fields = t.fields.filter((f) => f.section === sec.id && visibleField(f, brief));
+          if (!fields.length) return null;
+          return (
+            <section className="card brief-sec" key={sec.id} id={`sec-${sec.id}`}>
+              <h2>{sec.title}</h2><p className="hint" style={{ marginTop: 2 }}>{sec.desc}</p>
+              <div className="brief-grid">
+                {fields.map((f) => {
+                  const miss = f.required && missing.includes(f);
+                  return (
+                    <div key={f.key} id={`w-${f.key}`} className={`field ${["textarea", "urls", "multi", "checklist"].includes(f.type) ? "wide" : ""}`}>
+                      <label className="label" htmlFor={`f-${f.key}`} id={`l-${f.key}`}>
+                        {f.label}{f.required ? <span className="req" aria-label="required">*</span> : <em>optional</em>}
+                        {f.asset && <span className="asset-tag">from client</span>}
+                        {miss && <span className="miss-dot" title="Required" />}
+                      </label>
+                      <FieldInput f={f} value={brief[f.key]} onChange={(v) => onChange({ ...brief, [f.key]: v })} />
+                      {f.help && <p className="hint">{f.help}</p>}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+        {footer}
+      </div>
+      <aside className="brief-side">
+        <div className="card">
+          <div className="sec-row"><h3>Brief completeness</h3><span className="small muted">{saving}</span></div>
+          <div className="dmeter"><i style={{ width: `${pct}%` }} className={pct === 100 ? "full" : ""} /></div>
+          <p className="small" style={{ margin: "8px 0 0" }}><b>{pct}%</b> · {missing.length ? `${missing.length} required item${missing.length > 1 ? "s" : ""} left` : "Everything required is in. Ready to submit."}</p>
+          {missing.length > 0 && <ul className="misslist">{missing.map((f) => <li key={f.key}><a href={`#w-${f.key}`} onClick={(e) => { e.preventDefault(); document.getElementById(`w-${f.key}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>{f.label}</a>{f.asset && <span className="asset-tag">client</span>}</li>)}</ul>}
+        </div>
+        <div className="card">
+          <h3>Collect from the client</h3>
+          <ul className="assetlist">
+            {assets.map((f) => { const has = !isEmpty(brief[f.key]); return <li key={f.key} className={has ? "done" : ""}><span>{has ? <Icon.check /> : <i />}</span>{f.label}{f.required && !has && <span className="req">*</span>}</li>; })}
+          </ul>
+          <button className="btn sm block" onClick={copyChecklist} style={{ marginTop: 12 }}><Icon.copy /> Copy "what we need" message</button>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function show(v: unknown): ReactNode {
+  if (v === true) return "Yes";
+  if (v === false) return "No";
+  if (Array.isArray(v)) return v.every((x) => /^https?:/.test(String(x)))
+    ? <span className="linklist">{v.map((x) => <a key={String(x)} href={String(x)} target="_blank" rel="noreferrer noopener">{shortUrl(String(x))} <Icon.ext /></a>)}</span>
+    : v.join(" · ");
+  const s = String(v);
+  if (/^https?:\/\/\S+$/.test(s)) return <a href={s} target="_blank" rel="noreferrer noopener">{shortUrl(s)} <Icon.ext /></a>;
+  return <span style={{ whiteSpace: "pre-wrap" }}>{s}</span>;
+}
+export function shortUrl(u: string) { try { const x = new URL(u); return (x.hostname.replace(/^www\./, "") + x.pathname).slice(0, 48); } catch { return u.slice(0, 48); } }
+
+/** Read-only brief, grouped, skipping empty answers. */
+export function BriefView({ cat, p, compact }: { cat: Catalog; p: Project; compact?: boolean }) {
+  const t = typeOf(cat, p.creative_type);
+  const tier = t.tiers.find((x) => x.id === p.tier);
+  return (
+    <div className={`briefview ${compact ? "compact" : ""}`}>
+      <div className="bv-head">
+        <span className="chip-meta">{t.label}</span>{tier && <span className="chip-meta">{tier.label}{tier.max_sec ? ` · up to ${tier.max_sec}s` : ""}</span>}
+        <span className="chip-meta">{p.quantity} × {t.unit}</span>{p.due_date && <span className="chip-meta"><Icon.clock /> Due {fmtDate(p.due_date)}</span>}
+      </div>
+      {cat.sections.map((sec) => {
+        const rows = t.fields.filter((f) => f.section === sec.id && visibleField(f, p.brief) && !isEmpty(p.brief[f.key]));
+        if (!rows.length) return null;
+        return (
+          <div key={sec.id} className="bv-sec">
+            <h4>{sec.title}</h4>
+            <dl>{rows.map((f) => <div key={f.key}><dt>{f.label}</dt><dd>{show(p.brief[f.key])}</dd></div>)}</dl>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ script option: display & editor
+
+export function OptionDoc({ o, sceneLabel, showInternal }: { o: Option; sceneLabel: string; showInternal?: boolean }) {
+  return (
+    <div className="optdoc">
+      {o.title && <h3 className="od-title">{o.title}</h3>}
+      <div className="od-meta">{o.duration_sec ? <span><Icon.clock /> {o.duration_sec}s</span> : null}<span>v{o.version}</span></div>
+      {o.hook && <div className="od-hook"><small>Hook</small><p>“{o.hook}”</p></div>}
+      {o.alt_hooks?.filter(Boolean).length > 0 && <div className="od-block"><small>Alternative hooks</small><ol>{o.alt_hooks.filter(Boolean).map((h, i) => <li key={i}>“{h}”</li>)}</ol></div>}
+      {o.concept && <div className="od-block"><small>Concept</small><p>{o.concept}</p></div>}
+      {o.visual_direction && <div className="od-block"><small>Visual direction</small><p>{o.visual_direction}</p></div>}
+      {o.scenes.length > 0 && (
+        <div className="od-scenes">
+          {o.scenes.map((s, i) => (
+            <div className="od-scene" key={i}>
+              <div className="od-sn">{sceneLabel} {i + 1}{s.label && <b> · {s.label}</b>}</div>
+              {s.visual && <p><small>Visual</small>{s.visual}</p>}
+              {s.vo && <p className="vo"><small>VO / dialogue</small>“{s.vo}”</p>}
+              {s.on_screen && <p><small>On-screen text</small>{s.on_screen}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+      {o.on_screen_text && <div className="od-block"><small>On-screen text (all {sceneLabel.toLowerCase()}s)</small><p>{o.on_screen_text}</p></div>}
+      {o.cta && <div className="od-block"><small>CTA</small><p><b>{o.cta}</b></p></div>}
+      {showInternal && o.notes_internal && <div className="od-block internal"><small>Internal notes (team only)</small><p>{o.notes_internal}</p></div>}
+    </div>
+  );
+}
+
+export function OptionStatusPill({ o }: { o: Option }) {
+  return <Pill k={`o_${o.status}`}>{OPTION_LABEL[o.status]}</Pill>;
+}
+
+const EMPTY_SCENE: Scene = { label: "", visual: "", vo: "", on_screen: "" };
+export type OptionDraft = Pick<Option, "title" | "hook" | "alt_hooks" | "concept" | "visual_direction" | "scenes" | "on_screen_text" | "cta" | "duration_sec" | "notes_internal">;
+
+export function OptionEditor({ initial, t, p, onSave, onClose }: {
+  initial?: Option; t: CType; p: Project; onSave: (o: OptionDraft) => Promise<void>; onClose: () => void;
+}) {
+  const defaultScenes = t.kind === "video" ? ["Hook", "Relatable moment", "Problem realisation", "Product & CTA"] : t.id === "carousel" ? Array.from({ length: Number(p.brief.slides) || 5 }, (_, i) => `Slide ${i + 1}`) : ["Main frame"];
+  const [o, setO] = useState<OptionDraft>(() => initial ? { ...initial, alt_hooks: initial.alt_hooks || [], notes_internal: initial.notes_internal || "" } : {
+    title: "", hook: "", alt_hooks: [], concept: "", visual_direction: "", on_screen_text: String(p.brief.mandatory_text || ""),
+    cta: String(p.brief.cta || ""), duration_sec: (p.brief.duration_sec as number) || null, notes_internal: "",
+    scenes: defaultScenes.map((label) => ({ ...EMPTY_SCENE, label })),
+  });
+  const [busy, setBusy] = useState(false);
+  const set = <K extends keyof OptionDraft>(k: K, v: OptionDraft[K]) => setO({ ...o, [k]: v });
+  const setScene = (i: number, k: keyof Scene, v: string) => set("scenes", o.scenes.map((s, j) => j === i ? { ...s, [k]: v } : s));
+  const move = (i: number, d: number) => { const s = [...o.scenes]; const [x] = s.splice(i, 1); s.splice(i + d, 0, x); set("scenes", s); };
+  const save = async () => { setBusy(true); try { await onSave({ ...o, scenes: o.scenes.filter((s) => s.visual.trim() || s.vo.trim() || s.on_screen.trim()) }); onClose(); } finally { setBusy(false); } };
+  const words = o.scenes.map((s) => s.vo).join(" ").split(/\s+/).filter(Boolean).length;
+  const reading = Math.round(words / 2.5);
+  const sl = t.scene_label;
+  const wasShared = initial && initial.status !== "draft";
+  return (
+    <Modal wide title={initial ? `Edit ${initial.label}` : "New script option"} onClose={onClose}
+      actions={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save} disabled={busy}>{busy ? <Spinner /> : <Icon.save />} Save{wasShared ? ` as v${initial!.version + 1}` : ""}</button></>}>
+      {wasShared && <p className="banner info" style={{ marginTop: 8 }}>The client has seen v{initial!.version}. Saving changes creates v{initial!.version + 1} as a draft; share it again when ready. v{initial!.version} stays in history.</p>}
+      <div className="grid2">
+        <label className="field"><span className="label">Title / concept name</span><input type="text" value={o.title} onChange={(e) => set("title", e.target.value)} placeholder="e.g. Phone Active, Neend Off" /></label>
+        {t.kind === "video" && <label className="field"><span className="label">Duration (sec){p.brief.duration_sec ? <em>brief: max {String(p.brief.duration_sec)}s</em> : null}</span><input type="number" min={1} value={o.duration_sec ?? ""} onChange={(e) => set("duration_sec", e.target.value ? Number(e.target.value) : null)} /></label>}
+      </div>
+      <label className="field"><span className="label">Hook <em>{t.kind === "video" ? "first 2-3 seconds" : "headline"}</em></span><input type="text" value={o.hook} onChange={(e) => set("hook", e.target.value)} /></label>
+      <div className="field"><span className="label">Alternative hooks <em>optional</em></span>
+        {o.alt_hooks.map((h, i) => <div className="row" key={i} style={{ flexWrap: "nowrap", marginBottom: 6 }}><input type="text" value={h} onChange={(e) => set("alt_hooks", o.alt_hooks.map((x, j) => j === i ? e.target.value : x))} /><button className="btn ghost icon sm" aria-label="Remove hook" onClick={() => set("alt_hooks", o.alt_hooks.filter((_, j) => j !== i))}><Icon.trash /></button></div>)}
+        {o.alt_hooks.length < 6 && <button className="btn ghost sm" onClick={() => set("alt_hooks", [...o.alt_hooks, ""])}><Icon.plus /> Add a hook</button>}
+      </div>
+      <div className="grid2">
+        <label className="field"><span className="label">Concept</span><textarea className="short" value={o.concept} onChange={(e) => set("concept", e.target.value)} /></label>
+        <label className="field"><span className="label">Visual direction / continuity</span><textarea className="short" value={o.visual_direction} onChange={(e) => set("visual_direction", e.target.value)} placeholder="Model, setting, look, camera style" /></label>
+      </div>
+      <div className="field"><span className="label">{sl}s {t.kind === "video" && words > 0 && <em>{words} VO words ≈ {reading}s spoken</em>}</span>
+        <div className="scene-edit">
+          {o.scenes.map((s, i) => (
+            <div className="se-row" key={i}>
+              <div className="se-head"><b>{sl} {i + 1}</b><input type="text" value={s.label} placeholder="Name (e.g. Hook)" onChange={(e) => setScene(i, "label", e.target.value)} />
+                <button className="btn ghost icon sm" disabled={i === 0} aria-label="Move up" onClick={() => move(i, -1)}>↑</button>
+                <button className="btn ghost icon sm" disabled={i === o.scenes.length - 1} aria-label="Move down" onClick={() => move(i, 1)}>↓</button>
+                <button className="btn ghost icon sm" aria-label={`Remove ${sl}`} onClick={() => set("scenes", o.scenes.filter((_, j) => j !== i))}><Icon.trash /></button></div>
+              <div className="se-cols">
+                <textarea className="short" placeholder="Visual" value={s.visual} onChange={(e) => setScene(i, "visual", e.target.value)} />
+                <textarea className="short" placeholder={t.kind === "video" ? "VO / dialogue" : "Copy"} value={s.vo} onChange={(e) => setScene(i, "vo", e.target.value)} />
+                <textarea className="short" placeholder="On-screen text" value={s.on_screen} onChange={(e) => setScene(i, "on_screen", e.target.value)} />
+              </div>
+            </div>
+          ))}
+          <button className="btn sm" onClick={() => set("scenes", [...o.scenes, { ...EMPTY_SCENE }])}><Icon.plus /> Add {sl.toLowerCase()}</button>
+        </div>
+      </div>
+      <div className="grid2">
+        <label className="field"><span className="label">On-screen text throughout</span><textarea className="short" value={o.on_screen_text} onChange={(e) => set("on_screen_text", e.target.value)} /></label>
+        <label className="field"><span className="label">CTA</span><input type="text" value={o.cta} onChange={(e) => set("cta", e.target.value)} /></label>
+      </div>
+      <label className="field"><span className="label">Internal notes <em>never shown to the client</em></span><textarea className="short" value={o.notes_internal || ""} onChange={(e) => set("notes_internal", e.target.value)} /></label>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------ comments
+
+export function Thread({ comments, onPost, placeholder, allowInternal }: {
+  comments: Comment[]; onPost?: (text: string, internal: boolean) => Promise<void>; placeholder?: string; allowInternal?: boolean;
+}) {
+  const [text, setText] = useState("");
+  const [internal, setInternal] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [comments.length]);
+  const KIND: Record<string, string> = { approve: "Approved", changes: "Requested changes", prefer: "Preferred", note: "Note", comment: "" };
+  return (
+    <div className="thread">
+      {comments.length === 0 && <p className="muted small">No messages yet.</p>}
+      {comments.map((c) => (
+        <div key={c.id} className={`msg r-${c.role} ${c.internal ? "internal" : ""}`}>
+          <div className="msg-h"><b>{c.author}</b><span className={`role-tag r-${c.role}`}>{c.role === "client" ? "Client" : c.role === "kam" ? "KAM" : "Creative"}</span>
+            {KIND[c.kind] && <Pill k={`k_${c.kind}`}>{KIND[c.kind]}{c.option_label ? ` · ${c.option_label}${c.version ? ` v${c.version}` : ""}` : ""}</Pill>}
+            {!KIND[c.kind] && c.option_label && <span className="small muted">on {c.option_label}</span>}
+            {c.internal && <span className="small muted">· team only</span>}<span className="grow" /><time className="small muted">{timeAgo(c.at)}</time></div>
+          {c.text && <p>{c.text}</p>}
+        </div>
+      ))}
+      <div ref={end} />
+      {onPost && (
+        <form className="thread-form" onSubmit={async (e) => { e.preventDefault(); if (!text.trim()) return; setBusy(true); try { await onPost(text.trim(), internal); setText(""); } finally { setBusy(false); } }}>
+          <textarea className="short" value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder || "Write a message…"} aria-label="Message" />
+          <div className="row">
+            {allowInternal && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Team only (hidden from client)</label>}
+            <span className="grow" /><button className="btn sm primary" disabled={busy || !text.trim()}>{busy ? <Spinner /> : "Send"}</button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+export function useDebounced<T>(value: T, ms: number) {
+  const [v, setV] = useState(value);
+  useEffect(() => { const id = setTimeout(() => setV(value), ms); return () => clearTimeout(id); }, [value, ms]);
+  return v;
+}
+
+export function useFilter<T>(items: T[], text: (x: T) => string, q: string) {
+  return useMemo(() => { const s = q.trim().toLowerCase(); return s ? items.filter((x) => text(x).toLowerCase().includes(s)) : items; }, [items, q, text]);
+}
