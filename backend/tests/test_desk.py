@@ -70,7 +70,7 @@ def test_full_workflow_and_role_isolation(c):
                                                     "tier": "director", "quantity": 2, "brief": {"product_name": "Roll-On"}}))
     assert p["status"] == "draft" and p["missing"]
     r = call(c, "POST", f"/projects/{p['id']}/submit", kam)
-    assert r.status_code == 422 and "Still missing" in r.text
+    assert r.status_code == 422 and "required fields" in r.text
     # conditional fields: model details are only required when a model is on screen
     brief = {**UGC_BRIEF, "model_needed": "No (product only)", "model_origin": "", "model_age": ""}
     p = ok(call(c, "PUT", f"/projects/{p['id']}", kam, json={"brief": brief}))
@@ -182,3 +182,16 @@ def test_password_change_signs_out(c):
     assert call(c, "GET", "/me", kam).status_code == 401
     ok(call(c, "PUT", f"/users/{kam_id}", adm, json={"name": "Kiran", "email": "k@x.com", "role": "kam", "active": False}))
     assert call(c, "POST", "/auth/login", json={"email": "k@x.com", "password": "newpassword"}).status_code == 401
+
+
+def test_passcode_recovers_admin_access(c):
+    adm, kam = setup_people(c)
+    # spaces around the passcode are ignored; an existing email gets a password reset instead of a "taken" error
+    r = call(c, "POST", "/auth/setup", json={"passcode": " letmein ", "email": "A@x.com", "password": "brandnew1"})
+    assert ok(r)["user"]["role"] == "admin"
+    assert call(c, "GET", "/me", adm).status_code == 401  # old session ends with the reset
+    assert ok(call(c, "POST", "/auth/login", json={"email": "a@x.com", "password": "brandnew1"}))
+    # passcode also restores a KAM to admin; a new email needs a name
+    assert ok(call(c, "POST", "/auth/setup", json={"passcode": "letmein", "email": "k@x.com", "password": "password9"}))["user"]["role"] == "admin"
+    assert call(c, "POST", "/auth/setup", json={"passcode": "letmein", "email": "n@x.com", "password": "password9"}).status_code == 422
+    assert call(c, "POST", "/auth/setup", json={"passcode": "wrong", "email": "a@x.com", "password": "password9"}).status_code == 403

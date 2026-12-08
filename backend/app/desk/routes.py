@@ -36,6 +36,8 @@ _lock = threading.RLock()
 Role = Literal["admin", "kam", "client"]
 SLOT_STATES = ("scripting", "client_review", "changes_requested", "approved")
 PROD_STATES = ("ready", "assigned", "in_progress", "internal_review", "delivered")
+PROD_NAMES = {"ready": "Ready for production", "assigned": "Assigned", "in_progress": "In production",
+              "internal_review": "Internal review", "delivered": "Delivered"}
 
 
 def new_id(prefix: str) -> str:
@@ -89,23 +91,23 @@ class Actor(BaseModel):
 def actor(request: Request) -> Actor:
     data = read_token(request.headers.get(HEADER, ""))
     if not data:
-        raise HTTPException(401, "Please sign in to the Brief Desk.")
+        raise HTTPException(401, "Please sign in to continue.")
     store = get_store()
     if data.get("role") == "client":
         c = store.get_doc("clients", data.get("client_id", ""))
         if not c or c.get("link_version") != data.get("lv") or c.get("archived"):
-            raise HTTPException(401, "This client link has expired. Ask your account manager for a new one.")
+            raise HTTPException(401, "This review link no longer works. Ask your account manager to send a new one.")
         return Actor(id=f"client:{c['id']}", name=c.get("contact_name") or c["name"], role="client", client_id=c["id"])
     u = store.get_doc("users", data.get("uid", ""))
     if not u or not u.get("active", True) or u.get("pw_version", 0) != data.get("pv", 0):
-        raise HTTPException(401, "Your session has ended. Please sign in again.")
+        raise HTTPException(401, "You've been signed out. Please sign in again.")
     return Actor(id=u["id"], name=u["name"], role=u["role"], email=u["email"])
 
 
 def require(*roles: str):
     def dep(a: Actor = Depends(actor)) -> Actor:
         if a.role not in roles:
-            raise HTTPException(403, "Your role can't do that.")
+            raise HTTPException(403, "Your account doesn't have access to this.")
         return a
     return dep
 
@@ -134,31 +136,51 @@ def auth_state():
 
 class SetupBody(BaseModel):
     passcode: str = ""
-    name: str = Field(min_length=1, max_length=80)
-    email: str = Field(min_length=3, max_length=160)
-    password: str = Field(min_length=8, max_length=200)
+    name: str = Field(default="", max_length=80)
+    email: str = Field(default="", max_length=160)
+    password: str = Field(default="", max_length=200)
+
+
+def _check_new_password(pw: str):
+    if len(pw) < 8:
+        raise HTTPException(422, "Use a password with at least 8 characters.")
+
+
+def _check_email(email: str) -> str:
+    email = email.strip().lower()
+    if "@" not in email or "." not in email.split("@")[-1]:
+        raise HTTPException(422, "Enter a valid email address.")
+    return email
 
 
 @router.post("/auth/setup")
 def setup(body: SetupBody):
-    """Creates a Creative Admin account. Needs the server's ADMIN_PASSCODE when one is set; without one, only the
-    very first admin can be created this way (local / development use)."""
+    """Admin access with the server's ADMIN_PASSCODE: creates a Creative Admin account, or, for an email that already
+    has one, resets its password and restores admin access (the recovery path). Without a passcode configured, only
+    the very first admin can be created this way (local / development use)."""
     store = get_store()
     with _lock:
         users = store.list_docs("users")
         has_admin = any(u["role"] == "admin" for u in users)
         if settings.admin_passcode:
-            if not check_passcode(body.passcode):
-                raise HTTPException(403, "That admin passcode isn't right.")
+            if not check_passcode(body.passcode.strip()):
+                raise HTTPException(403, "That passcode doesn't match. Check ADMIN_PASSCODE in the Render settings.")
         elif has_admin:
-            raise HTTPException(403, "An admin already exists. Ask them to add you.")
-        email = body.email.strip().lower()
-        if any(u["email"] == email for u in users):
-            raise HTTPException(409, "That email already has an account. Sign in instead.")
-        u = {"id": new_id("u"), "name": body.name.strip(), "email": email, "role": "admin", "active": True,
-             "pw": hash_pw(body.password), "pw_version": 0, "created_at": utcnow()}
+            raise HTTPException(403, "An admin account already exists. Ask an admin to add you under People.")
+        email = _check_email(body.email)
+        _check_new_password(body.password)
+        u = next((x for x in users if x["email"] == email), None)
+        if not u and not body.name.strip():
+            raise HTTPException(422, "Add your name so the team knows who's who.")
+        if u:
+            u.update(role="admin", active=True, pw=hash_pw(body.password), pw_version=u.get("pw_version", 0) + 1)
+            if body.name.strip():
+                u["name"] = body.name.strip()
+        else:
+            u = {"id": new_id("u"), "name": body.name.strip(), "email": email, "role": "admin", "active": True,
+                 "pw": hash_pw(body.password), "pw_version": 0, "created_at": utcnow()}
         store.put_doc("users", u["id"], u)
-    return {"token": make_token({"uid": u["id"], "pv": 0}), "user": public_user(u)}
+    return {"token": make_token({"uid": u["id"], "pv": u["pw_version"]}), "user": public_user(u)}
 
 
 class LoginBody(BaseModel):
@@ -184,11 +206,11 @@ def client_link(body: LinkBody):
     try:
         cid, secret = body.key.split(".", 1)
     except ValueError:
-        raise HTTPException(401, "This link isn't valid.")
+        raise HTTPException(401, "This review link is incomplete. Copy the full link from the message and try again.")
     c = get_store().get_doc("clients", cid)
     if not c or c.get("archived") or not c.get("link_hash") or \
             not hmac.compare_digest(hashlib.sha256(secret.encode()).hexdigest(), c["link_hash"]):
-        raise HTTPException(401, "This link has expired or was replaced. Ask your account manager for a new one.")
+        raise HTTPException(401, "This review link no longer works. Ask your account manager to send a new one.")
     me = Actor(id=f"client:{cid}", name=c.get("contact_name") or c["name"], role="client", client_id=cid)
     return {"token": make_token({"role": "client", "client_id": cid, "lv": c["link_version"]}),
             "user": me.model_dump()}
@@ -203,7 +225,7 @@ def me(a: Actor = Depends(actor)):
 
 class UserBody(BaseModel):
     name: str = Field(min_length=1, max_length=80)
-    email: str = Field(min_length=3, max_length=160)
+    email: str = Field(default="", max_length=160)
     role: Literal["admin", "kam"]
     password: str = Field(default="", max_length=200)
     active: bool = True
@@ -216,10 +238,9 @@ def list_users(a: Actor = Depends(staff)):
 
 @router.post("/users")
 def create_user(body: UserBody, a: Actor = Depends(admin)):
-    if len(body.password) < 8:
-        raise HTTPException(422, "Password must be at least 8 characters.")
+    _check_new_password(body.password)
     store = get_store()
-    email = body.email.strip().lower()
+    email = _check_email(body.email)
     with _lock:
         if any(u["email"] == email for u in store.list_docs("users")):
             raise HTTPException(409, "That email already has an account.")
@@ -235,13 +256,15 @@ def update_user(uid: str, body: UserBody, a: Actor = Depends(admin)):
     with _lock:
         u = store.get_doc("users", uid)
         if not u:
-            raise HTTPException(404, "User not found.")
+            raise HTTPException(404, "We couldn't find that account.")
         if uid == a.id and (body.role != "admin" or not body.active):
-            raise HTTPException(400, "You can't remove your own admin access.")
-        u.update(name=body.name.strip(), email=body.email.strip().lower(), role=body.role, active=body.active)
+            raise HTTPException(400, "You can't remove your own admin access. Ask another admin to do it.")
+        email = _check_email(body.email)
+        if any(x["email"] == email and x["id"] != uid for x in store.list_docs("users")):
+            raise HTTPException(409, "Another account already uses that email.")
+        u.update(name=body.name.strip(), email=email, role=body.role, active=body.active)
         if body.password:
-            if len(body.password) < 8:
-                raise HTTPException(422, "Password must be at least 8 characters.")
+            _check_new_password(body.password)
             u["pw"] = hash_pw(body.password)
             u["pw_version"] = u.get("pw_version", 0) + 1
         store.put_doc("users", uid, u)
@@ -271,7 +294,7 @@ def update_team(tid: str, body: TeamBody, a: Actor = Depends(admin)):
     store = get_store()
     t = store.get_doc("team", tid)
     if not t:
-        raise HTTPException(404, "Team member not found.")
+        raise HTTPException(404, "We couldn't find that team member.")
     t.update(body.model_dump())
     store.put_doc("team", tid, t)
     return t
@@ -303,7 +326,7 @@ def create_client(body: ClientBody, a: Actor = Depends(staff)):
     with _lock:
         if any(c["name"].strip().lower() == body.name.strip().lower() and not c.get("archived")
                for c in store.list_docs("clients")):
-            raise HTTPException(409, f"{body.name} is already a client. Pick it from the list.")
+            raise HTTPException(409, f"{body.name.strip()} is already on your client list.")
         c = {"id": new_id("c"), **body.model_dump(), "kam_id": a.id if a.role == "kam" else "",
              "link_hash": "", "link_version": 0, "created_at": utcnow()}
         store.put_doc("clients", c["id"], c)
@@ -315,7 +338,7 @@ def update_client(cid: str, body: ClientBody, a: Actor = Depends(staff)):
     store = get_store()
     c = store.get_doc("clients", cid)
     if not c:
-        raise HTTPException(404, "Client not found.")
+        raise HTTPException(404, "We couldn't find that client.")
     c.update(body.model_dump())
     store.put_doc("clients", cid, c)
     return public_client(c)
@@ -328,7 +351,7 @@ def make_client_link(cid: str, a: Actor = Depends(staff)):
     with _lock:
         c = store.get_doc("clients", cid)
         if not c:
-            raise HTTPException(404, "Client not found.")
+            raise HTTPException(404, "We couldn't find that client.")
         secret = secrets.token_urlsafe(24)
         c["link_hash"] = hashlib.sha256(secret.encode()).hexdigest()
         c["link_version"] = c.get("link_version", 0) + 1
@@ -395,7 +418,7 @@ def _log(p: dict, a: Actor, text: str, client_visible: bool = True):
 def _load(pid: str) -> dict:
     p = get_store().get_doc("projects", pid)
     if not p or p.get("deleted"):
-        raise HTTPException(404, "Project not found.")
+        raise HTTPException(404, "We couldn't find that project. It may have been deleted.")
     return p
 
 
@@ -465,11 +488,11 @@ def list_projects(a: Actor = Depends(actor)):
 @router.post("/projects")
 def create_project(body: ProjectCreate, a: Actor = Depends(staff)):
     if body.creative_type not in catalog.TYPES:
-        raise HTTPException(422, "Unknown creative type.")
+        raise HTTPException(422, "Choose a creative type.")
     store = get_store()
     c = store.get_doc("clients", body.client_id)
     if not c:
-        raise HTTPException(404, "Client not found.")
+        raise HTTPException(404, "We couldn't find that client.")
     t = catalog.TYPES[body.creative_type]
     brief = {**t.get("defaults", {}), **_clean_brief(body.creative_type, body.brief)}
     p = {"id": new_id("p"), "client_id": c["id"], "kam_id": a.id, "creative_type": body.creative_type,
@@ -478,7 +501,7 @@ def create_project(body: ProjectCreate, a: Actor = Depends(staff)):
          "brief": _clean_brief(body.creative_type, brief), "status": "draft", "info_request": "",
          "due_date": body.due_date, "slots": [], "comments": [], "activity": [],
          "created_at": utcnow(), "updated_at": utcnow(), "submitted_at": ""}
-    _log(p, a, "Created the project and started the brief", client_visible=False)
+    _log(p, a, "created the project", client_visible=False)
     store.put_doc("projects", p["id"], p)
     return view(p, a)
 
@@ -487,7 +510,7 @@ def create_project(body: ProjectCreate, a: Actor = Depends(staff)):
 def get_project(pid: str, a: Actor = Depends(actor)):
     p = _load(pid)
     if not _can_see(a, p):
-        raise HTTPException(404, "Project not found.")
+        raise HTTPException(404, "We couldn't find that project. It may have been deleted.")
     v = view(p, a)
     store = get_store()
     c = store.get_doc("clients", p["client_id"]) or {}
@@ -510,7 +533,7 @@ def update_project(pid: str, body: ProjectUpdate, a: Actor = Depends(staff)):
                 changed = [fd["label"] for fd in catalog.type_fields(p["creative_type"])
                            if before.get(fd["key"]) != p["brief"].get(fd["key"])]
                 if changed:
-                    _log(p, a, "Updated the brief: " + ", ".join(changed[:6]) + ("…" if len(changed) > 6 else ""),
+                    _log(p, a, "updated the brief: " + ", ".join(changed[:6]) + (f" and {len(changed) - 6} more" if len(changed) > 6 else ""),
                          client_visible=False)
         if body.title is not None:
             p["title"] = body.title.strip() or p["title"]
@@ -526,12 +549,12 @@ def update_project(pid: str, body: ProjectUpdate, a: Actor = Depends(staff)):
                 if body.quantity < len(p["slots"]):
                     removable = [s for s in p["slots"][body.quantity:] if not s["options"]]
                     if len(removable) != len(p["slots"]) - body.quantity:
-                        raise HTTPException(409, "Some deliverables beyond that number already have scripts.")
+                        raise HTTPException(409, "Some of those deliverables already have scripts, so the number can't go that low.")
                     p["slots"] = p["slots"][:body.quantity]
                 else:
                     for n in range(len(p["slots"]) + 1, body.quantity + 1):
                         p["slots"].append(_slot(n, unit))
-            _log(p, a, f"Changed quantity from {p['quantity']} to {body.quantity}")
+            _log(p, a, f"changed the number of {unit}s from {p['quantity']} to {body.quantity}")
             p["quantity"] = body.quantity
         p["updated_at"] = utcnow()
         store.put_doc("projects", pid, p)
@@ -547,7 +570,7 @@ def submit_project(pid: str, a: Actor = Depends(staff)):
             raise HTTPException(409, "This brief has already been submitted.")
         missing = catalog.missing_fields(p["creative_type"], p["brief"])
         if missing:
-            raise HTTPException(422, "Still missing: " + ", ".join(m["label"] for m in missing[:8]))
+            raise HTTPException(422, "Fill in the required fields first: " + ", ".join(m["label"] for m in missing[:8]))
         resubmit = p["status"] == "needs_info"
         if not p["slots"]:
             unit = catalog.TYPES[p["creative_type"]]["unit"]
@@ -555,8 +578,8 @@ def submit_project(pid: str, a: Actor = Depends(staff)):
         p["status"] = "active"
         p["info_request"] = ""
         p["submitted_at"] = p.get("submitted_at") or utcnow()
-        _log(p, a, "Re-submitted the brief with the requested information" if resubmit
-             else "Submitted the brief. It's with the scripting team now")
+        _log(p, a, "re-submitted the brief with the missing details" if resubmit
+             else "submitted the brief")
         store.put_doc("projects", pid, p)
     return view(p, a)
 
@@ -575,7 +598,7 @@ def request_info(pid: str, body: NoteBody, a: Actor = Depends(admin)):
             raise HTTPException(409, "This brief hasn't been submitted yet.")
         p["status"] = "needs_info"
         p["info_request"] = body.note.strip()
-        _log(p, a, f"Asked the account manager for more information: {body.note.strip()}", client_visible=False)
+        _log(p, a, f"sent the brief back for more details: {body.note.strip()}", client_visible=False)
         store.put_doc("projects", pid, p)
     return view(p, a)
 
@@ -586,7 +609,7 @@ def delete_project(pid: str, a: Actor = Depends(staff)):
     with _lock:
         p = _load(pid)
         if a.role == "kam" and (p["status"] != "draft" or p.get("kam_id") != a.id):
-            raise HTTPException(403, "Only your own draft briefs can be deleted. Ask an admin for anything else.")
+            raise HTTPException(403, "You can only delete your own briefs that haven't been submitted. Ask an admin to delete this one.")
         p["deleted"] = True
         store.put_doc("projects", pid, p)
     return {"ok": True}
@@ -617,20 +640,20 @@ class OptionBody(BaseModel):
 def _find_slot(p: dict, sid: str) -> dict:
     s = next((s for s in p.get("slots", []) if s["id"] == sid), None)
     if not s:
-        raise HTTPException(404, "Deliverable not found.")
+        raise HTTPException(404, "We couldn't find that deliverable.")
     return s
 
 
 def _find_option(s: dict, oid: str) -> dict:
     o = next((o for o in s["options"] if o["id"] == oid), None)
     if not o:
-        raise HTTPException(404, "Script option not found.")
+        raise HTTPException(404, "We couldn't find that script option.")
     return o
 
 
 def _ready_for_scripts(p: dict):
     if p["status"] in ("draft",):
-        raise HTTPException(409, "The brief hasn't been submitted yet.")
+        raise HTTPException(409, "Submit the brief before adding scripts.")
 
 
 CONTENT_KEYS = ("title", "hook", "alt_hooks", "concept", "visual_direction", "scenes", "on_screen_text", "cta",
@@ -664,7 +687,7 @@ def edit_option(pid: str, sid: str, oid: str, body: OptionBody, a: Actor = Depen
         s = _find_slot(p, sid)
         o = _find_option(s, oid)
         if o["status"] == "approved":
-            raise HTTPException(409, "Approved scripts are locked.")
+            raise HTTPException(409, "Approved scripts can't be edited.")
         new = body.model_dump()
         if o["status"] != "draft" and any(o.get(k) != new[k] for k in CONTENT_KEYS):
             o["history"].append({**{k: o.get(k) for k in CONTENT_KEYS}, "version": o["version"],
@@ -754,14 +777,14 @@ def share(pid: str, body: ShareBody, a: Actor = Depends(admin)):
                 continue
             for o in drafts:
                 if not (o.get("hook") or o.get("scenes") or o.get("concept")):
-                    raise HTTPException(422, f"{s['title']} · {o['label']} is empty. Add a hook, concept or scenes.")
+                    raise HTTPException(422, f"{o['label']} in {s['title']} is empty. Add a hook, concept or scenes before sharing.")
                 o["status"] = "shared"
                 o["shared_at"] = utcnow()
             s["status"] = "client_review"
             shared += 1
         if not shared:
-            raise HTTPException(409, "There are no script options to share in those deliverables.")
-        msg = f"Shared scripts for {shared} deliverable{'s' if shared != 1 else ''} for client review"
+            raise HTTPException(409, "There are no new script options to share in the deliverables you picked.")
+        msg = f"shared scripts for {shared} deliverable{'s' if shared != 1 else ''} with the client"
         _log(p, a, msg + (f": {body.message.strip()}" if body.message.strip() else ""))
         if body.message.strip():
             p.setdefault("comments", []).append({"id": new_id("m"), "slot_id": "", "option_id": "", "kind": "note",
@@ -782,7 +805,7 @@ def _approve(p: dict, s: dict, o: dict, a: Actor, how: str):
     s["approved_by"] = a.name
     s["production"] = {"status": "ready", "assignees": [], "due": p.get("due_date", ""), "delivery_link": "",
                        "notes": "", "updated_at": utcnow(), "history": [{"at": utcnow(), "status": "ready", "who": a.name}]}
-    _log(p, a, f"{how} {o['label']} (v{o['version']}) for {s['title']}. It's ready for production")
+    _log(p, a, f"{how} {o['label']} (v{o['version']}) for {s['title']}")
 
 
 @router.post("/projects/{pid}/slots/{sid}/options/{oid}/approve-internal")
@@ -793,9 +816,9 @@ def approve_internal(pid: str, sid: str, oid: str, a: Actor = Depends(admin)):
         p = _load(pid)
         s = _find_slot(p, sid)
         if s["status"] == "approved":
-            raise HTTPException(409, "Already approved.")
+            raise HTTPException(409, "This deliverable is already approved.")
         o = _find_option(s, oid)
-        _approve(p, s, o, a, "Marked as approved (internal / off-desk approval):")
+        _approve(p, s, o, a, "marked as approved (outside the desk)")
         _derive(p)
         store.put_doc("projects", pid, p)
     return view(p, a)
@@ -816,39 +839,39 @@ def feedback(pid: str, sid: str, body: FeedbackBody, a: Actor = Depends(actor)):
     with _lock:
         p = _load(pid)
         if not _can_see(a, p):
-            raise HTTPException(404, "Project not found.")
+            raise HTTPException(404, "We couldn't find that project. It may have been deleted.")
         s = _find_slot(p, sid)
         o = None
         if body.option_id:
             o = _find_option(s, body.option_id)
             if a.role == "client" and o["status"] in ("draft", "archived"):
-                raise HTTPException(404, "Script option not found.")
+                raise HTTPException(404, "We couldn't find that script option.")
         text = body.text.strip()
         if body.kind in ("approve", "changes", "prefer"):
             if a.role != "client":
-                raise HTTPException(403, "Only the client approves or requests changes here.")
+                raise HTTPException(403, "Only the client can approve scripts or request changes.")
             if s["status"] == "approved":
                 raise HTTPException(409, "This deliverable is already approved.")
             if s["status"] not in ("client_review", "changes_requested"):
-                raise HTTPException(409, "There's nothing to review on this deliverable yet.")
+                raise HTTPException(409, "There's nothing to review here yet.")
             if not o:
-                raise HTTPException(422, "Choose a script option.")
+                raise HTTPException(422, "Pick a script option first.")
         if body.kind == "changes" and not text:
-            raise HTTPException(422, "Tell us what to change.")
+            raise HTTPException(422, "Tell us what you'd like changed.")
         if body.kind == "comment" and not text:
-            raise HTTPException(422, "Write a comment first.")
+            raise HTTPException(422, "Write a message first.")
 
         internal = body.internal and a.role != "client"
         if body.kind == "approve":
-            _approve(p, s, o, a, "Client approved")
+            _approve(p, s, o, a, "approved")
         elif body.kind == "changes":
             o["status"] = "changes"
             s["status"] = "changes_requested"
-            _log(p, a, f"Requested changes on {s['title']} · {o['label']}")
+            _log(p, a, f"asked for changes to {o['label']} in {s['title']}")
         elif body.kind == "prefer":
             for x in s["options"]:
                 x["preferred"] = x is o
-            _log(p, a, f"Picked {o['label']} as the preferred option for {s['title']}")
+            _log(p, a, f"picked {o['label']} for {s['title']}")
         if text or body.kind != "comment":
             p.setdefault("comments", []).append({
                 "id": new_id("m"), "slot_id": sid, "option_id": body.option_id, "kind": body.kind, "text": text,
@@ -882,18 +905,17 @@ def update_production(pid: str, sid: str, body: ProductionBody, a: Actor = Depen
         if status == "ready" and body.assignees:
             status = "assigned"
         if status == "delivered" and not body.delivery_link.strip():
-            raise HTTPException(422, "Add the delivery link (Drive folder or file) before marking it delivered.")
+            raise HTTPException(422, "Add the delivery link (a Drive folder or file) before marking this delivered.")
         pr = s["production"]
         team = {t["id"]: t["name"] for t in store.list_docs("team")}
         unknown = [x for x in body.assignees if x not in team]
         if unknown:
-            raise HTTPException(422, "Unknown team member.")
+            raise HTTPException(422, "That team member isn't on the list any more. Refresh and try again.")
         if pr["status"] != status:
             pr.setdefault("history", []).append({"at": utcnow(), "status": status, "who": a.name})
-            label = status.replace("_", " ")
-            _log(p, a, f"{s['title']}: production {label}", client_visible=status in ("in_progress", "delivered"))
+            _log(p, a, f"moved {s['title']} to {PROD_NAMES[status]}", client_visible=status in ("in_progress", "delivered"))
         if set(pr.get("assignees", [])) != set(body.assignees) and body.assignees:
-            _log(p, a, f"{s['title']}: assigned to " + ", ".join(team[x] for x in body.assignees), client_visible=False)
+            _log(p, a, f"assigned {s['title']} to " + ", ".join(team[x] for x in body.assignees), client_visible=False)
         pr.update(status=status, assignees=body.assignees, due=body.due, delivery_link=body.delivery_link.strip(),
                   notes=body.notes, updated_at=utcnow())
         _derive(p)
@@ -913,7 +935,7 @@ def project_comment(pid: str, body: CommentBody, a: Actor = Depends(actor)):
     with _lock:
         p = _load(pid)
         if not _can_see(a, p):
-            raise HTTPException(404, "Project not found.")
+            raise HTTPException(404, "We couldn't find that project. It may have been deleted.")
         p.setdefault("comments", []).append({"id": new_id("m"), "slot_id": "", "option_id": "", "kind": "comment",
                                              "text": body.text.strip(), "author": a.name, "role": a.role,
                                              "at": utcnow(), "internal": body.internal and a.role != "client"})

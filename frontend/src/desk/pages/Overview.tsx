@@ -41,21 +41,20 @@ export default function Overview() {
     <>
       <div className="page-head">
         <div className="grow">
-          <div className="eyebrow">{me.role === "admin" ? "Creative Admin" : "Sales / KAM"} · Brief Desk</div>
+          <div className="eyebrow">{me.role === "admin" ? "Creative admin" : "Account manager"}</div>
           <h1>{greetingIST()}, {me.name.split(" ")[0]}</h1>
-          <p>{me.role === "admin" ? "Briefs coming in, scripts waiting on clients, and what's ready for your team." : "Your briefs, what the client still owes, and where every script stands."}</p>
+          <p>{me.role === "admin" ? "New briefs, scripts waiting on clients, and work that's ready for your team." : "Your briefs, what clients still need to send, and where each script stands."}</p>
         </div>
         <div className="row">
-          {me.role === "admin" && <Link className="btn" to="/desk/production"><Icon.board /> Production bucket{ready ? <span className="badge count">{ready}</span> : null}</Link>}
-          <Link className="btn primary" to="/desk/briefs/new"><Icon.plus /> New brief</Link>
+          {me.role === "admin" && <Link className="btn" to="/desk/production"><Icon.board /> Production{ready ? <span className="badge count">{ready}</span> : null}</Link>}
         </div>
       </div>
 
       <div className="dstats">
-        <Stat k="draft" n={base.filter(match.draft).length} label="Briefs in draft" {...f("draft")} />
-        <Stat k="needs_info" n={base.filter(match.needs_info).length} label="Needs info from KAM" {...f("needs_info")} />
-        <Stat k="scripting" n={sum("scripting")} label="Awaiting scripts" {...f("scripting")} />
-        <Stat k="client_review" n={sum("client_review")} label="Pending client approval" {...f("client_review")} />
+        <Stat k="draft" n={base.filter(match.draft).length} label="Draft briefs" {...f("draft")} />
+        <Stat k="needs_info" n={base.filter(match.needs_info).length} label="Needs details" {...f("needs_info")} />
+        <Stat k="scripting" n={sum("scripting")} label="Scripting" {...f("scripting")} />
+        <Stat k="client_review" n={sum("client_review")} label="Pending approval" {...f("client_review")} />
         <Stat k="changes_requested" n={sum("changes_requested")} label="Revisions required" {...f("changes")} />
         <Stat k="p_ready" n={ready} label="Ready for production" {...f("ready")} />
         <Stat k="p_in" n={sum("in_production")} label="In production" {...f("production")} />
@@ -63,17 +62,17 @@ export default function Overview() {
       </div>
 
       <div className="toolbar">
-        <div className="searchbox"><Icon.search /><input type="search" placeholder="Search brand, project or KAM" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search projects" /></div>
+        <div className="searchbox"><Icon.search /><input type="search" placeholder="Search by brand, project or account manager" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search projects" /></div>
         <div className="seg-mini">
           <button className={mine ? "" : "on"} onClick={() => setMine(false)}>All projects</button>
-          <button className={mine ? "on" : ""} onClick={() => setMine(true)}>{me.role === "kam" ? "My clients" : "Mine"}</button>
+          <button className={mine ? "on" : ""} onClick={() => setMine(true)}>{me.role === "kam" ? "My projects" : "Mine"}</button>
         </div>
-        {filter !== "all" && <button className="btn ghost sm" onClick={() => setFilter("all")}>Clear filter ×</button>}
+        {filter !== "all" && <button className="btn ghost sm" onClick={() => setFilter("all")}>Clear filter</button>}
       </div>
 
       {shown.length === 0 ? (
-        <Empty title={items.length ? "Nothing here" : "No briefs yet"}>
-          <p>{items.length ? "No projects match this view." : "Start with a client brief. The form adapts to the creative type."}</p>
+        <Empty title={items.length ? "No projects match" : "No briefs yet"}>
+          <p>{items.length ? "Try a different filter or search." : "Start a brief for a client. The form shows exactly what to ask for each creative type."}</p>
           {!items.length && <Link className="btn primary" to="/desk/briefs/new"><Icon.plus /> New brief</Link>}
         </Empty>
       ) : (
@@ -84,16 +83,16 @@ export default function Overview() {
             const s = p.summary;
             return (
               <button key={p.id} className="dpr" role="row" onClick={() => nav(`/desk/p/${p.id}`)}>
-                <span className="pr-main"><b>{p.client_name}</b><small>{p.title}{p.kam_name ? ` · KAM ${p.kam_name}` : ""}</small></span>
+                <span className="pr-main"><b>{p.client_name}</b><small>{p.title}{p.kam_name ? ` · ${p.kam_name}` : ""}</small></span>
                 <span><span className="chip-meta">{p.quantity} × {t.short}</span></span>
-                <span>{p.status === "draft" ? <Pill k="draft">{s.missing ? `Draft · ${s.missing} missing` : "Draft · ready to submit"}</Pill>
-                  : p.status === "needs_info" ? <Pill k="needs_info">Needs info</Pill>
+                <span>{p.status === "draft" ? <Pill k="draft">{s.missing ? `Draft · ${s.missing} to fill` : "Draft · ready to submit"}</Pill>
+                  : p.status === "needs_info" ? <Pill k="needs_info">Needs details</Pill>
                   : p.status === "delivered" ? <Pill k="p_delivered">Delivered</Pill>
-                  : s.changes_requested ? <Pill k="changes_requested">{s.changes_requested} revision{s.changes_requested > 1 ? "s" : ""}</Pill>
-                  : s.client_review ? <Pill k="client_review">{s.client_review} with client</Pill>
-                  : s.scripting ? <Pill k="scripting">{s.scripting} to script</Pill>
+                  : s.changes_requested ? <Pill k="changes_requested">{s.changes_requested} revision{s.changes_requested > 1 ? "s" : ""} required</Pill>
+                  : s.client_review ? <Pill k="client_review">{s.client_review} pending approval</Pill>
+                  : s.scripting ? <Pill k="scripting">{s.scripting} scripting</Pill>
                   : <Pill k="p_in">{PROJECT_LABEL[p.status]}</Pill>}</span>
-                <span className="pr-prog"><StageBar s={s} /><small>{s.approved}/{s.total || p.quantity} approved · {s.delivered} delivered</small></span>
+                <span className="pr-prog"><StageBar s={s} /><small>{s.approved} of {s.total || p.quantity} approved · {s.delivered} delivered</small></span>
                 <span className={overdue(p.due_date) && p.status !== "delivered" ? "late" : ""}>{fmtDate(p.due_date) || "—"}</span>
                 <span className="muted small">{timeAgo(p.updated_at)}</span>
               </button>

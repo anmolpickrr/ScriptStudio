@@ -24,7 +24,7 @@ export default function NewBrief() {
   useEffect(() => { setTier(t.tiers[0]?.id || ""); }, [type]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const create = async () => {
-    if (!clientId) { toast("Choose the client first.", "error"); return; }
+    if (!clientId) { toast("Choose a client first.", "error"); return; }
     setBusy(true);
     try {
       const tr = t.tiers.find((x) => x.id === tier);
@@ -35,11 +35,11 @@ export default function NewBrief() {
   };
   return (
     <div className="narrow">
-      <div className="page-head"><div className="grow"><div className="eyebrow">New brief</div><h1>What did the client sign up for?</h1>
-        <p>Pick the client and creative type. The brief form then shows exactly what to collect for that type.</p></div></div>
+      <div className="page-head"><div className="grow"><div className="eyebrow">New brief</div><h1>What has the client ordered?</h1>
+        <p>Choose the client, the creative type and how many they need. Next, you'll fill in the brief, which lists exactly what to collect for that type.</p></div></div>
 
       <section className="card">
-        <h2>1 · Client</h2>
+        <h2><span className="stepnum">1</span>Client</h2>
         {!clients ? <Spinner /> : adding ? (
           <ClientForm onDone={(c) => { if (c) { setClients([...clients, c]); setClientId(c.id); } setAdding(false); }} />
         ) : (
@@ -48,13 +48,13 @@ export default function NewBrief() {
               <option value="">Choose a client…</option>
               {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
-            <button className="btn" onClick={() => setAdding(true)}><Icon.plus /> New client</button>
+            <button className="btn" onClick={() => setAdding(true)}><Icon.plus /> Add client</button>
           </div>
         )}
       </section>
 
       <section className="card" style={{ marginTop: 14 }}>
-        <h2>2 · Creative type</h2>
+        <h2><span className="stepnum">2</span>Creative type</h2>
         <div className="typegrid">
           {catalog.types.map((x) => (
             <button key={x.id} className={`typecard ${type === x.id ? "on" : ""}`} onClick={() => setType(x.id)} aria-pressed={type === x.id}>
@@ -64,12 +64,12 @@ export default function NewBrief() {
           ))}
         </div>
         {t.tiers.length > 0 && (<>
-          <h3 style={{ marginTop: 20 }}>Package</h3>
+          <h3 className="sub-h">Package</h3>
           <div className="tiergrid">
             {t.tiers.map((x) => (
               <button key={x.id} className={`tiercard ${tier === x.id ? "on" : ""}`} onClick={() => setTier(x.id)} aria-pressed={tier === x.id}>
                 <b>{x.label}</b>
-                <small>{[x.max_sec && `up to ${x.max_sec}s`, x.script_approval === false ? "no script approval" : x.script_approval ? "script approval" : "", x.hooks ? `+${x.hooks} hooks` : "", x.revisions && `${x.revisions} revision${x.revisions > 1 ? "s" : ""}`, x.tat].filter(Boolean).join(" · ")}</small>
+                <small>{[x.max_sec && `up to ${x.max_sec}s`, x.script_approval === false ? "no script sign-off" : x.script_approval ? "script sign-off" : "", x.hooks ? `${x.hooks} extra hooks` : "", x.revisions && `${x.revisions} revision${x.revisions > 1 ? "s" : ""}`, x.tat].filter(Boolean).join(" · ")}</small>
               </button>
             ))}
           </div>
@@ -77,14 +77,14 @@ export default function NewBrief() {
       </section>
 
       <section className="card" style={{ marginTop: 14 }}>
-        <h2>3 · Quantity & deadline</h2>
+        <h2><span className="stepnum">3</span>Quantity and delivery date</h2>
         <div className="grid2">
-          <label className="field"><span className="label">Number of {t.unit}s<span className="req">*</span></span><input type="number" min={1} max={100} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(100, Number(e.target.value) || 1)))} /><p className="hint">Each one gets its own script options and approval.</p></label>
-          <label className="field"><span className="label">Delivery due <em>optional</em></span><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+          <label className="field"><span className="label">Number of {t.unit}s<span className="req">*</span></span><input type="number" min={1} max={100} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(100, Number(e.target.value) || 1)))} /><p className="hint">Each one gets its own script options and its own approval.</p></label>
+          <label className="field"><span className="label">Delivery date <em>optional</em></span><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
         </div>
       </section>
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 18 }}>
-        <button className="btn primary lg" onClick={create} disabled={busy || !clientId}>{busy ? <Spinner /> : <>Continue to the brief <Icon.arrow /></>}</button>
+        <button className="btn primary lg" onClick={create} disabled={busy || !clientId}>{busy ? <Spinner /> : <>Continue to brief <Icon.arrow /></>}</button>
       </div>
     </div>
   );

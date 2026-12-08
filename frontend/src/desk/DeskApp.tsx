@@ -25,13 +25,18 @@ export default function DeskApp() {
   const [error, setError] = useState("");
   const loc = useLocation();
 
+  const [slow, setSlow] = useState(false);
   const load = useCallback(async () => {
-    setError("");
+    setError(""); setSlow(false);
+    const t = setTimeout(() => setSlow(true), 4000);
     try {
-      const cat = await desk.get<Catalog>("/catalog");
-      setCatalog(cat);
+      // the free server sleeps when idle and can take up to a minute to answer the first request
+      for (let i = 0; ; i++) {
+        try { setCatalog(await desk.get<Catalog>("/catalog")); break; }
+        catch (e) { if (i >= 5) throw e; await new Promise((r) => setTimeout(r, 5000)); }
+      }
       setMe(getToken() ? await desk.get<Me>("/me").catch(() => null) : null);
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) { setError((e as Error).message); } finally { clearTimeout(t); }
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { document.title = "Brief Desk · ScriptStudio"; }, [loc.pathname]);
@@ -44,8 +49,10 @@ export default function DeskApp() {
   const signIn = (token: string, user: Me) => { setToken(token); setMe(user); };
   const signOut = () => { setToken(""); setMe(null); };
 
-  if (error) return <div className="center"><div className="card empty" style={{ maxWidth: 440 }}><h2>Can't reach the Brief Desk</h2><p>{error}</p><button className="btn primary" onClick={load}>Try again</button></div></div>;
-  if (!catalog || me === undefined) return <div className="center"><Spinner /></div>;
+  if (error) return <div className="center"><div className="card empty" style={{ maxWidth: 440 }}><h2>We can't reach Brief Desk</h2><p>{error} If the server was asleep, it may need another minute.</p><button className="btn primary" onClick={load}>Try again</button></div></div>;
+  if (!catalog || me === undefined) return (
+    <div className="center"><div className="boot-msg"><Spinner />{slow && <p>Waking up the server…<small>The free plan sleeps when no one is using it. This can take up to a minute.</small></p>}</div></div>
+  );
   if (loc.pathname.startsWith("/desk/join")) return <JoinLink onIn={signIn} />;
   if (!me) return <SignIn onIn={signIn} />;
   return (
@@ -60,9 +67,9 @@ function Shell() {
   const loc = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
   const nav = me.role === "client"
-    ? [{ to: "/desk", label: "My projects", icon: <Icon.home />, end: true }]
+    ? [{ to: "/desk", label: "Projects", icon: <Icon.home />, end: true }]
     : [
-        { to: "/desk", label: "Overview", icon: <Icon.home />, end: true },
+        { to: "/desk", label: "Dashboard", icon: <Icon.home />, end: true },
         ...(me.role === "admin" ? [{ to: "/desk/production", label: "Production", icon: <Icon.board />, end: false }] : []),
         { to: "/desk/clients", label: "Clients", icon: <Icon.star />, end: false },
         ...(me.role === "admin" ? [{ to: "/desk/people", label: "People", icon: <Icon.user />, end: false }] : []),
@@ -81,7 +88,7 @@ function Shell() {
           <Menu trigger={(toggle) => <button className="circle-btn avatar" onClick={toggle} aria-label="Account" title={me.name}><Icon.user /></button>}>
             {(close) => (<>
               <div className="menu-head"><b>{me.name}</b><small>{ROLE_LABEL[me.role]}{me.email ? ` · ${me.email}` : ""}</small></div>
-              {me.role !== "client" && <a href={`${import.meta.env.BASE_URL}`} onClick={close}>Open ScriptStudio<small>The script writer, unchanged</small></a>}
+              {me.role !== "client" && <a href={`${import.meta.env.BASE_URL}`} onClick={close}>Open ScriptStudio<small>The AI script writer</small></a>}
               <button onClick={() => { close(); signOut(); }}>Sign out</button>
             </>)}
           </Menu>
@@ -127,53 +134,74 @@ function AuthFrame({ children }: { children: React.ReactNode }) {
         {children}
       </div>
       <div className="desk-auth-side">
-        <h1 className="display-sm">From client brief to <mark className="hl">approved script</mark>, without the back-and-forth.</h1>
+        <h1 className="display-sm">Client briefs to <mark className="hl">approved scripts</mark>, all in one place.</h1>
         <ol className="desk-flow">
-          <li><b>Brief</b><span>Sales / KAM collects everything the creative type needs.</span></li>
-          <li><b>Scripts</b><span>The creative team writes several options per deliverable.</span></li>
-          <li><b>Approval</b><span>The client compares, comments and approves in one place.</span></li>
-          <li><b>Production</b><span>Approved scripts land in the production bucket, ready to assign.</span></li>
+          <li><b>Brief</b><span>The account manager collects what the creative needs, with a checklist for each type.</span></li>
+          <li><b>Scripts</b><span>The creative team writes a few options for each video or design.</span></li>
+          <li><b>Approval</b><span>The client compares the options and approves one, or asks for changes.</span></li>
+          <li><b>Production</b><span>Approved scripts go straight to the production board, ready to assign.</span></li>
         </ol>
       </div>
     </div>
   );
 }
 
+type AuthState = { needs_setup: boolean; passcode_required: boolean };
+
 function SignIn({ onIn }: { onIn: (t: string, u: Me) => void }) {
-  const [mode, setMode] = useState<"login" | "setup">("login");
-  const [state, setState] = useState<{ needs_setup: boolean; passcode_required: boolean } | null>(null);
+  const [mode, setMode] = useState<"login" | "admin">("login");
+  const [state, setState] = useState<AuthState | null>(null);
   const [f, setF] = useState({ email: "", password: "", name: "", passcode: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  useEffect(() => { desk.get<{ needs_setup: boolean; passcode_required: boolean }>("/auth/state").then((s) => { setState(s); if (s.needs_setup) setMode("setup"); }).catch(() => {}); }, []);
+  // The free server can take a minute to wake up, so keep asking until it answers.
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      for (let i = 0; i < 6 && alive; i++) {
+        try { const st = await desk.get<AuthState>("/auth/state"); if (alive) { setState(st); if (st.needs_setup) setMode("admin"); } return; }
+        catch { await new Promise((r) => setTimeout(r, 5000)); }
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
   const go = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr("");
     try {
       const r = mode === "login"
-        ? await desk.post<{ token: string; user: Me }>("/auth/login", { email: f.email, password: f.password })
-        : await desk.post<{ token: string; user: Me }>("/auth/setup", f);
+        ? await desk.post<{ token: string; user: Me }>("/auth/login", { email: f.email.trim(), password: f.password })
+        : await desk.post<{ token: string; user: Me }>("/auth/setup", { ...f, email: f.email.trim(), passcode: f.passcode.trim() });
       onIn(r.token, r.user);
     } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   };
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const first = !!state?.needs_setup;
+  const noPasscode = state && !state.passcode_required;
   return (
     <AuthFrame>
-      <h2 style={{ fontSize: 24, margin: "4px 0 6px" }}>{mode === "login" ? "Sign in" : "Create a Creative Admin account"}</h2>
-      <p className="muted small" style={{ margin: 0 }}>
-        {mode === "login" ? "For the creative team and Sales / KAM. Clients: open the private review link your account manager sent you."
-          : state?.passcode_required ? "Use the ScriptStudio admin passcode. Admins then add KAMs and other team members." : "This first account becomes the Creative Admin."}
+      <div className="seg-mini auth-switch" role="tablist" aria-label="How do you want to sign in?">
+        <button role="tab" aria-selected={mode === "login"} className={mode === "login" ? "on" : ""} onClick={() => { setMode("login"); setErr(""); }}>Team sign-in</button>
+        <button role="tab" aria-selected={mode === "admin"} className={mode === "admin" ? "on" : ""} onClick={() => { setMode("admin"); setErr(""); }}>Admin passcode</button>
+      </div>
+      <h2 className="auth-title">{mode === "login" ? "Sign in to Brief Desk" : first ? "Set up your admin account" : "Admin access"}</h2>
+      <p className="auth-sub">
+        {mode === "login"
+          ? "For the creative team and account managers. Clients don't need to sign in. They use the review link we send them."
+          : first ? "No one has set up Brief Desk yet. Create the first Creative Admin account using the ScriptStudio admin passcode."
+          : "Use the ScriptStudio admin passcode to create an admin account. If you already have one, this resets its password."}
       </p>
-      <form onSubmit={go}>
-        {mode === "setup" && <label className="field"><span className="label">Your name</span><input type="text" value={f.name} onChange={set("name")} required autoComplete="name" /></label>}
-        <label className="field"><span className="label">Work email</span><input type="text" inputMode="email" value={f.email} onChange={set("email")} required autoComplete="username" /></label>
-        <label className="field"><span className="label">Password{mode === "setup" && <em>at least 8 characters</em>}</span><input type="password" value={f.password} onChange={set("password")} required minLength={mode === "setup" ? 8 : 1} autoComplete={mode === "login" ? "current-password" : "new-password"} /></label>
-        {mode === "setup" && state?.passcode_required && <label className="field"><span className="label">Admin passcode</span><input type="password" value={f.passcode} onChange={set("passcode")} required /></label>}
+      {!state && <p className="auth-note" role="status"><Spinner /> Connecting to the server. On the free plan this can take up to a minute.</p>}
+      <form onSubmit={go} noValidate>
+        {mode === "admin" && <label className="field"><span className="label">Your name{!first && <em>only needed for a new account</em>}</span><input type="text" value={f.name} onChange={set("name")} autoComplete="name" /></label>}
+        <label className="field"><span className="label">Work email</span><input type="text" inputMode="email" autoCapitalize="none" spellCheck={false} value={f.email} onChange={set("email")} required autoComplete="username" /></label>
+        <label className="field"><span className="label">{mode === "admin" ? "Choose a password" : "Password"}{mode === "admin" && <em>at least 8 characters</em>}</span><input type="password" value={f.password} onChange={set("password")} required autoComplete={mode === "login" ? "current-password" : "new-password"} /></label>
+        {mode === "admin" && !noPasscode && <label className="field"><span className="label">Admin passcode</span><input type="password" autoCapitalize="none" spellCheck={false} value={f.passcode} onChange={set("passcode")} required autoComplete="off" /><span className="hint">The ADMIN_PASSCODE value in your Render settings.</span></label>}
         {err && <p className="desk-err" role="alert">{err}</p>}
-        <button className="btn primary block lg" style={{ marginTop: 20 }} disabled={busy}>{busy ? <Spinner /> : mode === "login" ? "Sign in" : "Create account"}</button>
+        <button className="btn primary block lg" style={{ marginTop: 22 }} disabled={busy || !f.email || !f.password || (mode === "admin" && !noPasscode && !f.passcode)}>
+          {busy ? <Spinner /> : mode === "login" ? "Sign in" : first ? "Create admin account" : "Continue"}
+        </button>
       </form>
-      <button className="btn ghost sm" style={{ marginTop: 12 }} onClick={() => { setMode(mode === "login" ? "setup" : "login"); setErr(""); }}>
-        {mode === "login" ? "Creative Admin? Set up with the admin passcode" : "I already have an account"}
-      </button>
+      {mode === "login" && <p className="auth-foot">Forgot your password? Ask a Creative Admin to reset it, or use the admin passcode.</p>}
     </AuthFrame>
   );
 }
@@ -184,14 +212,14 @@ function JoinLink({ onIn }: { onIn: (t: string, u: Me) => void }) {
   const [err, setErr] = useState("");
   useEffect(() => {
     const key = decodeURIComponent(window.location.hash.slice(1));
-    if (!key) { setErr("This link is incomplete. Copy the whole link from the message and try again."); return; }
+    if (!key) { setErr("Part of the link is missing. Copy the full link from the message and open it again."); return; }
     desk.post<{ token: string; user: Me }>("/auth/client-link", { key })
-      .then((r) => { onIn(r.token, r.user); history.replaceState(null, "", window.location.pathname); toast(`Welcome, ${r.user.name}`, "ok"); nav("/desk", { replace: true }); })
+      .then((r) => { onIn(r.token, r.user); history.replaceState(null, "", window.location.pathname); toast(`Welcome, ${r.user.name.split(" ")[0]}`, "ok"); nav("/desk", { replace: true }); })
       .catch((e) => setErr((e as Error).message));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <AuthFrame>
-      {err ? <><h2 style={{ fontSize: 22 }}>This link didn't work</h2><p className="muted">{err}</p></> : <><h2 style={{ fontSize: 22 }}>Opening your projects…</h2><PageSkeleton /></>}
+      {err ? <><h2 className="auth-title">This link didn't work</h2><p className="auth-sub">{err}</p></> : <><h2 className="auth-title">Opening your projects…</h2><p className="auth-sub">This can take up to a minute if the server is waking up.</p><PageSkeleton /></>}
     </AuthFrame>
   );
 }

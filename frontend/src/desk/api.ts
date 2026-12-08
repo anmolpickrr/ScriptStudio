@@ -81,11 +81,11 @@ export interface DeskUser { id: string; name: string; email: string; role: Role;
 export interface TeamMember { id: string; name: string; skill: string; active: boolean }
 
 // ------------------------------------------------------------------ labels
-export const ROLE_LABEL: Record<Role, string> = { admin: "Creative Admin", kam: "Sales / KAM", client: "Client" };
-export const PROJECT_LABEL: Record<ProjectStatus, string> = { draft: "Brief in draft", submitted: "Submitted", needs_info: "Needs info", active: "In progress", delivered: "Delivered" };
+export const ROLE_LABEL: Record<Role, string> = { admin: "Creative admin", kam: "Account manager", client: "Client" };
+export const PROJECT_LABEL: Record<ProjectStatus, string> = { draft: "Draft", submitted: "Submitted", needs_info: "Needs details", active: "In progress", delivered: "Delivered" };
 export const SLOT_LABEL: Record<SlotStatus, string> = { scripting: "Scripting", client_review: "Pending approval", changes_requested: "Revisions required", approved: "Approved" };
 export const PROD_LABEL: Record<ProdStatus, string> = { ready: "Ready for production", assigned: "Assigned", in_progress: "In production", internal_review: "Internal review", delivered: "Delivered" };
-export const OPTION_LABEL: Record<OptionStatus, string> = { draft: "Draft", shared: "With client", changes: "Changes asked", approved: "Approved", not_selected: "Not selected", archived: "Archived" };
+export const OPTION_LABEL: Record<OptionStatus, string> = { draft: "Draft", shared: "Sent to client", changes: "Changes requested", approved: "Approved", not_selected: "Not chosen", archived: "Removed" };
 export const PROD_ORDER: ProdStatus[] = ["ready", "assigned", "in_progress", "internal_review", "delivered"];
 
 /** One word for where a deliverable is, across scripting and production. */

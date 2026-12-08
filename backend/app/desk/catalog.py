@@ -24,50 +24,50 @@ def f(key, label, type="text", required=False, section="basics", **kw):
 
 
 SECTIONS = [
-    {"id": "basics", "title": "Basics", "desc": "Brand, product and campaign."},
-    {"id": "assets", "title": "Brand & product assets", "desc": "Get these from the client before submitting. Drive links work best."},
-    {"id": "audience", "title": "Audience", "desc": "Who the creative is for."},
-    {"id": "format", "title": "Format & specs", "desc": "Where it runs and what we deliver."},
-    {"id": "creative", "title": "Creative requirements", "desc": "Specific to this creative type."},
-    {"id": "messaging", "title": "Messaging & copy", "desc": "What it must say."},
-    {"id": "visual", "title": "Visual direction & references", "desc": "How it should look and feel."},
-    {"id": "approvals", "title": "Compliance & approvals", "desc": "Claims, do's and don'ts, who signs off."},
+    {"id": "basics", "title": "Basics", "desc": "The product, the campaign and when it goes live."},
+    {"id": "assets", "title": "Brand & product assets", "desc": "Ask the client for these before you submit. Google Drive links work best."},
+    {"id": "audience", "title": "Audience", "desc": "Who we're talking to."},
+    {"id": "format", "title": "Format & specs", "desc": "Where the ads will run and what we hand over."},
+    {"id": "creative", "title": "Creative requirements", "desc": "Details that matter for this creative type."},
+    {"id": "messaging", "title": "Messaging & copy", "desc": "What the creative needs to say."},
+    {"id": "visual", "title": "Visual direction & references", "desc": "How it should look and feel, with examples."},
+    {"id": "approvals", "title": "Compliance & approvals", "desc": "Claims, restrictions and who gives the final yes."},
 ]
 
 COMMON_TOP = [
     f("product_name", "Product name", required=True, placeholder="e.g. Dr. Veda Deep Sleep Roll-On"),
-    f("product_links", "Product link(s)", "urls", True, help="The live product page. Add one per product for combos."),
+    f("product_links", "Product link(s)", "urls", True, help="The live product page. For combos, add one link per product."),
     f("campaign_name", "Campaign / topic name", placeholder="e.g. Payday sale, Sleep struggle series"),
     f("launch_date", "Creative launch date", "date", help="When the ads need to go live."),
     f("objective", "Campaign objective", "select", True,
       options=["Sales / conversions", "Awareness", "Product launch", "Sale / offer push", "Retargeting",
                "App installs", "Lead generation", "Catalogue / listing"]),
 
-    f("logo", "Brand logo (link)", "url", True, "assets", asset=True, help="PNG/SVG with transparent background."),
+    f("logo", "Brand logo (link)", "url", True, "assets", asset=True, help="PNG or SVG with a transparent background."),
     f("brand_guidelines", "Colour palette / brand guidelines (link)", "url", False, "assets", asset=True),
     f("brand_colors", "Brand colours", "text", False, "assets", placeholder="#1B5E20, #F5F0E6"),
     f("product_media", "Product raw images / videos (Drive link)", "url", True, "assets", asset=True,
-      help="Raw shoot files preferred over website images."),
+      help="Raw shoot files work better than images saved from the website."),
     f("product_angles", "Angles included in the product media", "checklist", False, "assets", options=ANGLES,
-      help="Tick what the client has shared. Missing angles limit what AI can reproduce accurately."),
+      help="Tick what the client has shared. The more angles we have, the more accurately AI can show the product."),
     f("image_source", "Image source", "select", True, "assets",
       options=["Client shoot (raw files)", "Website images", "Web / stock", "AI-generated"]),
     f("product_details_locked", "Product details that must not change", "textarea", False, "assets",
-      placeholder="Label text, cap colour, bottle shape, pack size..."),
+      placeholder="e.g. label text, cap colour, bottle shape, pack size"),
 
     f("primary_audience", "Primary audience", "textarea", True, "audience",
-      placeholder="Age, gender, location, interests, pain points"),
+      placeholder="e.g. women 25-35 in metro cities who struggle to sleep"),
     f("secondary_audience", "Secondary audience", "text", False, "audience"),
     f("competitor_refs", "Competitor references", "urls", False, "audience"),
 
     f("platforms", "Platform(s)", "multi", True, "format", options=PLATFORMS),
     f("sizes", "Sizes & formats required", "multi", True, "format", options=SIZES,
-      help="Each extra size counts as a separate deliverable unless agreed in the order."),
+      help="Each extra size is a separate deliverable unless it's included in the order."),
 ]
 
 COMMON_BOTTOM = [
     f("key_highlights", "Key highlights / USPs", "textarea", True, "messaging",
-      placeholder="One per line: ingredients, benefits, proof points"),
+      placeholder="One per line: benefits, ingredients, proof points"),
     f("offer", "Offer / pricing to show", "text", False, "messaging",
       placeholder='e.g. MRP ₹699 ₹299 (57% off) | Order Now'),
     f("cta", "Call to action", "text", True, "messaging", placeholder="Shop now / Order now / Learn more"),
@@ -78,9 +78,9 @@ COMMON_BOTTOM = [
     f("design_style", "Design style", "select", False, "visual",
       options=["Brand theme", "Minimal / premium", "Bold / loud", "Lifestyle", "UGC / native", "Festive", "Other"]),
     f("references", "Reference creatives (links)", "urls", True, "visual",
-      help="Pinterest, Instagram, competitor ads. At least one helps avoid revisions."),
+      help="Pinterest pins, Instagram posts or competitor ads. Good references mean fewer revisions."),
     f("elements_highlight", "Elements to highlight", "textarea", False, "visual",
-      placeholder="Product, benefits, lifestyle shots, before/after..."),
+      placeholder="e.g. the product, key benefits, lifestyle shots, before and after"),
 
     f("compliance", "Compliance & legal (disclaimers, certifications)", "textarea", False, "approvals",
       placeholder="e.g. Apply 10-15 min before bed · Patch test first"),
@@ -106,7 +106,7 @@ MODEL_FIELDS = [
 TYPES: dict[str, dict] = {
     "ai_ugc": {
         "label": "AI UGC Video", "short": "AI UGC", "kind": "video", "unit": "video", "scene_label": "Scene",
-        "desc": "Script-to-screen AI reels in a creator / UGC style. Vertical 9:16, Hindi or English voiceover.",
+        "desc": "Creator-style AI reels, from script to final video. Vertical 9:16 with a Hindi or English voiceover.",
         "tiers": [
             {"id": "quick", "label": "Quick Cut", "max_sec": 25, "script_approval": False, "hooks": 0, "revisions": 1, "tat": "1-2 working days"},
             {"id": "story", "label": "Story Cut", "max_sec": 35, "script_approval": True, "hooks": 0, "revisions": 1, "tat": "up to 3 working days"},
@@ -119,7 +119,7 @@ TYPES: dict[str, dict] = {
             f("file_format", "File format", "select", True, "format", options=["MP4", "MOV"]),
             f("vo_style", "Delivery style", "select", True, "creative",
               options=["Model lip-sync (talks to camera)", "Narration (background VO)", "Mix of both", "No VO (music + text)"],
-              help="Lip-sync = the creator speaks on camera. Narration = voiceover over visuals."),
+              help="Lip-sync: the creator speaks to camera. Narration: a voiceover plays over the visuals."),
             f("language", "Language", "select", True, "creative", options=LANGUAGES),
             f("voice", "Voice", "select", False, "creative", options=["Female", "Male", "Match the model"]),
             f("pronunciation", "Brand name pronunciation (for VO)", "text", True, "creative",
@@ -128,12 +128,12 @@ TYPES: dict[str, dict] = {
             *MODEL_FIELDS,
             f("music", "Background music", "text", False, "creative", placeholder="Mood or a track reference"),
             f("script_direction", "Script direction / story idea", "textarea", False, "creative",
-              placeholder="e.g. relatable 'one more reel' night routine, real UGC tone, fast jump cuts"),
+              placeholder="e.g. a relatable 'one more reel' night routine, casual UGC tone, quick jump cuts"),
         ],
     },
     "static": {
         "label": "Static Creative", "short": "Static", "kind": "image", "unit": "creative", "scene_label": "Frame",
-        "desc": "Single-frame, on-brand design creative for feed and story placements.",
+        "desc": "A single on-brand design for feed and story ads.",
         "tiers": [],
         "defaults": {"sizes": ["1:1 (Square)", "4:5 (Feed portrait)", "9:16 (Reel / Story)"], "file_format": "JPG"},
         "fields": [
@@ -148,7 +148,7 @@ TYPES: dict[str, dict] = {
     },
     "carousel": {
         "label": "Carousel Creative", "short": "Carousel", "kind": "image", "unit": "carousel", "scene_label": "Slide",
-        "desc": "Up to 5-slide narrative carousel.",
+        "desc": "A swipeable carousel of up to 5 slides that tells one story.",
         "tiers": [],
         "defaults": {"sizes": ["1:1 (Square)"], "file_format": "JPG"},
         "fields": [
@@ -162,7 +162,7 @@ TYPES: dict[str, dict] = {
     },
     "ai_catalogue": {
         "label": "AI Catalogue / 360° Video", "short": "Catalogue", "kind": "video", "unit": "SKU video", "scene_label": "Shot",
-        "desc": "AI-generated 360° product rotation and catalogue-ready product visuals.",
+        "desc": "AI-made 360° product spins and catalogue-ready product visuals.",
         "tiers": [{"id": "standard", "label": "Standard"}, {"id": "premium", "label": "Premium"}],
         "defaults": {"sizes": ["1:1 (Square)"], "file_format": "MP4"},
         "fields": [

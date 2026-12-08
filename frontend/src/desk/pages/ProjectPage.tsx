@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Icon, Modal, PageSkeleton, timeAgo, useToast } from "../../components/ui";
 import { desk, fmtDate, Option, Project, PROJECT_LABEL, Slot } from "../api";
 import { useDesk } from "../DeskApp";
-import { BriefForm, BriefView, Empty, OptionDoc, OptionDraft, OptionEditor, OptionStatusPill, Pill, SlotPill, StageBar, Thread, typeOf, useDebounced } from "../components";
+import { useAsk, BriefForm, BriefView, Empty, OptionDoc, OptionDraft, OptionEditor, OptionStatusPill, Pill, SlotPill, StageBar, Thread, typeOf, useDebounced } from "../components";
 import { ClientLinkButton } from "./Clients";
 import { ProdEditor } from "./ProductionBoard";
 
@@ -19,26 +19,28 @@ export default function ProjectPage() {
   const setP = useCallback((np: Project) => setRaw((prev) => ({ ...np, client: np.client || prev?.client, kam_name: np.kam_name ?? prev?.kam_name })), []);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<Tab | null>(null);
+  const [ask, askUi] = useAsk();
   const load = useCallback(() => desk.get<Project>(`/projects/${id}`).then(setP).catch((e) => setErr(e.message)), [id, setP]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (p && !tab) setTab(p.status === "draft" || p.status === "needs_info" ? "brief" : me.role === "admin" && p.summary.approved > p.summary.delivered && !p.summary.scripting && !p.summary.changes_requested ? "production" : "scripts");
   }, [p, tab, me.role]);
 
-  if (err) return <Empty title="Couldn't open this project">{err}<p><Link to="/desk">Back to overview</Link></p></Empty>;
+  if (err) return <Empty title="Couldn't open this project">{err}<p><Link to="/desk">Back to dashboard</Link></p></Empty>;
   if (!p || !tab) return <PageSkeleton />;
   const t = typeOf(catalog, p.creative_type);
   const tier = t.tiers.find((x) => x.id === p.tier);
   const isDraft = p.status === "draft" || p.status === "needs_info";
   const run = async (fn: () => Promise<Project>, ok?: string) => { try { setP(await fn()); if (ok) toast(ok, "ok"); } catch (e) { toast((e as Error).message, "error"); } };
   const del = async () => {
-    if (!window.confirm("Delete this project? This can't be undone.")) return;
+    if (!await ask({ title: "Delete this project?", body: "The brief, scripts and feedback will be deleted for everyone. This can't be undone.", confirm: "Delete project", danger: true })) return;
     try { await desk.del(`/projects/${p.id}`); toast("Project deleted", "ok"); nav("/desk"); } catch (e) { toast((e as Error).message, "error"); }
   };
 
   return (
     <>
-      <Link to="/desk" className="link-arrow back"><Icon.back /> Overview</Link>
+      {askUi}
+      <Link to="/desk" className="link-arrow back"><Icon.back /> Dashboard</Link>
       <div className="page-head proj-head">
         <div className="grow">
           <div className="eyebrow">{p.client?.name || p.client_name} · {t.label}{tier ? ` · ${tier.label}` : ""}</div>
@@ -47,7 +49,7 @@ export default function ProjectPage() {
             <Pill k={p.status === "active" ? "p_in" : p.status === "delivered" ? "p_delivered" : p.status}>{PROJECT_LABEL[p.status]}</Pill>
             <span className="chip-meta">{p.quantity} × {t.unit}</span>
             {p.due_date && <span className="chip-meta"><Icon.clock /> Due {fmtDate(p.due_date)}</span>}
-            {p.kam_name && <span className="chip-meta"><Icon.user /> KAM {p.kam_name}</span>}
+            {p.kam_name && <span className="chip-meta"><Icon.user /> {p.kam_name}</span>}
             {p.submitted_at && <span className="chip-meta">Submitted {timeAgo(p.submitted_at)}</span>}
           </div>
         </div>
@@ -62,10 +64,10 @@ export default function ProjectPage() {
         <span className="s-changes_requested">{p.summary.changes_requested} revisions</span><span className="s-p_ready">{p.summary.approved} approved</span>
         <span className="s-p_in">{p.summary.in_production} in production</span><span className="s-p_delivered">{p.summary.delivered} delivered</span></div></div>}
 
-      {p.status === "needs_info" && <div className="banner"><Icon.alert /><div><b>The creative team needs more information.</b><br />{p.info_request}<br /><span className="small">Update the brief below and re-submit.</span></div></div>}
+      {p.status === "needs_info" && <div className="banner"><Icon.alert /><div><b>The creative team needs a few more details</b><br />{p.info_request}<br /><span className="small">Update the brief below, then submit it again.</span></div></div>}
 
       <div className="tabs" role="tablist">
-        {([["brief", `Brief${p.missing.length && isDraft ? ` · ${p.missing.length} missing` : ""}`], ["scripts", "Scripts"], ...(me.role === "admin" ? [["production", "Production"]] : []), ["activity", "Activity"]] as [Tab, string][]).map(([k, l]) => (
+        {([["brief", `Brief${p.missing.length && isDraft ? ` · ${p.missing.length} to fill` : ""}`], ["scripts", "Scripts"], ...(me.role === "admin" ? [["production", "Production"]] : []), ["activity", "Activity"]] as [Tab, string][]).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)} disabled={isDraft && k !== "brief" && k !== "activity"}>{l}
             {k === "scripts" && p.summary.changes_requested > 0 && <span className="badge count">{p.summary.changes_requested}</span>}
             {k === "production" && p.summary.approved - p.summary.delivered > 0 && <span className="badge count">{p.summary.approved - p.summary.delivered}</span>}
@@ -78,7 +80,7 @@ export default function ProjectPage() {
       {tab === "production" && <ProductionTab p={p} setP={setP} />}
       {tab === "activity" && (
         <div className="grid2 top">
-          <div className="card"><h2>Project messages</h2><p className="hint">Notes for everyone on the project. Script feedback lives with each deliverable.</p>
+          <div className="card"><h2>Messages</h2><p className="hint">For anything about the whole project. Feedback on a specific script goes on the Scripts tab.</p>
             <Thread comments={p.comments.filter((c) => !c.slot_id)} allowInternal
               onPost={(text, internal) => run(() => desk.post<Project>(`/projects/${p.id}/comments`, { text, internal }))} />
           </div>
@@ -119,13 +121,13 @@ function BriefTab({ p, setP, run }: { p: Project; setP: (p: Project) => void; ru
       <div className="card"><BriefView cat={catalog} p={p} /></div>
       <aside className="stack">
         {canEdit && <button className="btn block" onClick={() => setEditing(true)}><Icon.edit /> Edit brief</button>}
-        {me.role === "admin" && <button className="btn block" onClick={() => setAskInfo(true)}><Icon.flag /> Ask KAM for more info</button>}
-        {p.missing.length > 0 && <div className="card"><h3>Missing</h3><ul className="misslist">{p.missing.map((m) => <li key={m.key}>{m.label}</li>)}</ul></div>}
+        {me.role === "admin" && <button className="btn block" onClick={() => setAskInfo(true)}><Icon.flag /> Ask for more details</button>}
+        {p.missing.length > 0 && <div className="card"><h3>Still missing</h3><ul className="misslist">{p.missing.map((m) => <li key={m.key}>{m.label}</li>)}</ul></div>}
       </aside>
-      {askInfo && <Modal title="What's missing from the brief?" onClose={() => setAskInfo(false)}
-        actions={<><button className="btn ghost" onClick={() => setAskInfo(false)}>Cancel</button><button className="btn primary" disabled={!note.trim()} onClick={() => run(() => desk.post<Project>(`/projects/${p.id}/request-info`, { note }), "Sent back to the KAM").then(() => setAskInfo(false))}>Send to KAM</button></>}>
-        <p className="muted">The project goes back to the KAM marked "Needs info". Scripting already done is kept.</p>
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Need raw product images (front, back, label close-up) and the brand name pronunciation." autoFocus />
+      {askInfo && <Modal title="What do you need from the account manager?" onClose={() => setAskInfo(false)}
+        actions={<><button className="btn ghost" onClick={() => setAskInfo(false)}>Cancel</button><button className="btn primary" disabled={!note.trim()} onClick={() => run(() => desk.post<Project>(`/projects/${p.id}/request-info`, { note }), "Sent back to the account manager").then(() => setAskInfo(false))}>Send back</button></>}>
+        <p className="muted">The brief goes back to the account manager marked "Needs details". Any scripts you've already written are kept.</p>
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. We need raw product photos (front, back and a label close-up) and how to pronounce the brand name." autoFocus />
       </Modal>}
     </div>
   );
@@ -135,28 +137,28 @@ function BriefTab({ p, setP, run }: { p: Project; setP: (p: Project) => void; ru
     <>
       <section className="card" style={{ marginBottom: 14 }}>
         <div className="brief-grid">
-          <label className="field"><span className="label">Project title</span><input type="text" value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} /></label>
+          <label className="field"><span className="label">Project name</span><input type="text" value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} /></label>
           {t.tiers.length > 0 && <label className="field"><span className="label">Package</span><select value={meta.tier} onChange={(e) => setMeta({ ...meta, tier: e.target.value })}>{t.tiers.map((x) => <option key={x.id} value={x.id}>{x.label}{x.max_sec ? ` (up to ${x.max_sec}s)` : ""}</option>)}</select></label>}
           <label className="field"><span className="label">Number of {t.unit}s</span><input type="number" min={1} max={100} value={meta.quantity} onChange={(e) => setMeta({ ...meta, quantity: Number(e.target.value) || 1 })} /></label>
-          <label className="field"><span className="label">Delivery due</span><input type="date" value={meta.due_date} onChange={(e) => setMeta({ ...meta, due_date: e.target.value })} /></label>
+          <label className="field"><span className="label">Delivery date</span><input type="date" value={meta.due_date} onChange={(e) => setMeta({ ...meta, due_date: e.target.value })} /></label>
         </div>
         {(meta.title !== p.title || meta.quantity !== p.quantity || meta.due_date !== p.due_date || meta.tier !== p.tier) &&
-          <button className="btn sm primary" style={{ marginTop: 14 }} onClick={() => run(() => desk.put<Project>(`/projects/${p.id}`, meta), "Saved")}><Icon.save /> Save details</button>}
+          <button className="btn sm primary" style={{ marginTop: 14 }} onClick={() => run(() => desk.put<Project>(`/projects/${p.id}`, meta), "Saved")}><Icon.save /> Save</button>}
       </section>
       <BriefForm cat={catalog} t={t} brief={brief} onChange={setBrief} saving={saving}
         footer={
           <div className="submitbar card">
             {isDraft ? (<>
-              <div className="grow"><b>{missing ? `${missing} required item${missing > 1 ? "s" : ""} left` : "The brief is complete."}</b>
-                <p className="small muted" style={{ margin: 0 }}>{missing ? "Use the checklist on the right to collect them from the client." : "Submitting sends it to the scripting team and creates one deliverable per creative."}</p></div>
+              <div className="grow"><b>{missing ? `${missing} required field${missing > 1 ? "s" : ""} to go` : "The brief is ready to submit"}</b>
+                <p className="small muted" style={{ margin: 0 }}>{missing ? "Use the checklist to see what to ask the client for." : "The creative team will start on scripts as soon as you submit."}</p></div>
               <button className="btn primary lg" disabled={!!missing || saving === "Saving…"} onClick={async () => {
                 await desk.put<Project>(`/projects/${p.id}`, { brief });
-                await run(() => desk.post<Project>(`/projects/${p.id}/submit`), p.status === "needs_info" ? "Re-submitted to the creative team" : "Brief submitted to the creative team");
-              }}><Icon.share /> {p.status === "needs_info" ? "Re-submit brief" : "Submit brief"}</button>
+                await run(() => desk.post<Project>(`/projects/${p.id}/submit`), p.status === "needs_info" ? "Brief re-submitted" : "Brief submitted. The creative team has it now.");
+              }}><Icon.share /> {p.status === "needs_info" ? "Submit again" : "Submit brief"}</button>
             </>) : (<>
-              <div className="grow small muted">Changes to a submitted brief are logged and visible to the creative team.</div>
+              <div className="grow small muted">The creative team will see what you changed in the activity log.</div>
               <button className="btn ghost" onClick={() => { setBrief(p.brief); setEditing(false); }}>Cancel</button>
-              <button className="btn primary" onClick={() => run(() => desk.put<Project>(`/projects/${p.id}`, { brief }), "Brief updated").then(() => setEditing(false))}><Icon.save /> Save changes</button>
+              <button className="btn primary" onClick={() => run(() => desk.put<Project>(`/projects/${p.id}`, { brief }), "Brief saved").then(() => setEditing(false))}><Icon.save /> Save changes</button>
             </>)}
           </div>
         } />
@@ -175,18 +177,20 @@ function ScriptsTab({ p, run }: { p: Project; run: (fn: () => Promise<Project>, 
   const [sharing, setSharing] = useState(false);
   const [showBrief, setShowBrief] = useState(false);
   const [history, setHistory] = useState<string>("");
+  const [ask, askUi] = useAsk();
   const slot = p.slots.find((s) => s.id === sel) || p.slots[0];
   const admin = me.role === "admin";
   const base = `/projects/${p.id}/slots/${slot?.id}`;
   const shareable = p.slots.filter((s) => s.status !== "approved" && s.options.some((o) => o.status === "draft"));
-  if (!slot) return <Empty title="No deliverables yet">Submit the brief first.</Empty>;
+  if (!slot) return <Empty title="No deliverables yet">They're created when the brief is submitted.</Empty>;
   const visibleOpts = slot.options.filter((o) => o.status !== "archived");
 
   return (
     <div className="scripts-layout">
+      {askUi}
       <aside className="slotlist card">
         <div className="sec-row" style={{ padding: "4px 6px 10px" }}><h3>{p.slots.length} deliverables</h3>
-          {admin && shareable.length > 0 && <button className="btn sm primary" onClick={() => setSharing(true)}><Icon.share /> Share ({shareable.length})</button>}</div>
+          {admin && shareable.length > 0 && <button className="btn sm primary" onClick={() => setSharing(true)}><Icon.share /> Send to client ({shareable.length})</button>}</div>
         {p.slots.map((s) => (
           <button key={s.id} className={`slotitem ${s.id === slot.id ? "on" : ""}`} onClick={() => setSel(s.id)}>
             <span className="grow"><b>{s.title}</b><small>{s.options.filter((o) => o.status !== "archived").length} option{s.options.length !== 1 ? "s" : ""}{s.options.some((o) => o.status === "draft") ? " · drafts" : ""}</small></span>
@@ -198,34 +202,34 @@ function ScriptsTab({ p, run }: { p: Project; run: (fn: () => Promise<Project>, 
       <section className="slotdetail">
         <div className="sec-row" style={{ marginBottom: 12, flexWrap: "wrap" }}>
           <div className="row"><h2 style={{ fontSize: 22 }}>{slot.title}</h2><SlotPill s={slot} />
-            {admin && <button className="btn ghost sm" onClick={() => { const n = window.prompt("Name this deliverable", slot.title); if (n?.trim()) run(() => desk.put<Project>(base, { title: n.trim() })); }}><Icon.edit /> Rename</button>}</div>
+            {admin && <button className="btn ghost sm" onClick={async () => { const n = await ask({ title: "Rename deliverable", confirm: "Save", input: slot.title, inputLabel: "Name" }); if (n) run(() => desk.put<Project>(base, { title: n })); }}><Icon.edit /> Rename</button>}</div>
           <div className="row">
             <button className="btn sm ghost" onClick={() => setShowBrief(true)}><Icon.doc /> Brief</button>
             {admin && slot.status !== "approved" && <button className="btn sm primary" onClick={() => setEditor("new")}><Icon.plus /> Add script option</button>}
           </div>
         </div>
-        {slot.status === "approved" && <div className="banner info"><Icon.check /> Approved by {slot.approved_by} {timeAgo(slot.approved_at)}. {admin ? "It's in the production bucket." : "The creative team takes it from here."}</div>}
-        {slot.status === "changes_requested" && <div className="banner"><Icon.alert /> The client asked for changes. Edit the option (it becomes a new version), then share again.</div>}
-        {!admin && slot.status === "scripting" && <p className="muted">The creative team is writing scripts for this deliverable.</p>}
+        {slot.status === "approved" && <div className="banner info"><Icon.check /> Approved by {slot.approved_by} {timeAgo(slot.approved_at)}. {admin ? "You'll find it on the production board." : "The creative team will take it from here."}</div>}
+        {slot.status === "changes_requested" && <div className="banner"><Icon.alert /> The client asked for changes. Edit the script, which saves it as a new version, then share it again.</div>}
+        {!admin && slot.status === "scripting" && <p className="muted">The creative team is working on scripts for this one.</p>}
 
         {visibleOpts.length === 0 ? (
-          <Empty title="No script options yet">{admin ? <><p>Write two or three directions so the client can choose.</p><button className="btn primary" onClick={() => setEditor("new")}><Icon.plus /> Add the first option</button></> : null}</Empty>
+          <Empty title="No script options yet">{admin ? <><p>Write two or three different directions so the client has a real choice.</p><button className="btn primary" onClick={() => setEditor("new")}><Icon.plus /> Add script option</button></> : null}</Empty>
         ) : (
           <div className="optcompare">
             {visibleOpts.map((o) => (
               <article key={o.id} className={`card optcard st-${o.status}`}>
-                <div className="optcard-h"><b>{o.label}</b><OptionStatusPill o={o} />{o.preferred && <Pill k="k_prefer">Client's pick</Pill>}<span className="grow" />
+                <div className="optcard-h"><b>{o.label}</b><OptionStatusPill o={o} />{o.preferred && <Pill k="k_prefer">Client's favourite</Pill>}<span className="grow" />
                   {admin && o.status !== "approved" && o.status !== "not_selected" && <>
                     <button className="btn ghost icon sm" title="Edit" aria-label="Edit option" onClick={() => setEditor(o)}><Icon.edit /></button>
                     <button className="btn ghost icon sm" title="Copy to other deliverables" aria-label="Copy to other deliverables" onClick={() => setCopyFrom(o)}><Icon.copy /></button>
-                    <button className="btn ghost icon sm" title="Remove" aria-label="Remove option" onClick={() => window.confirm(`Remove ${o.label}?`) && run(() => desk.post<Project>(`${base}/options/${o.id}/archive`))}><Icon.trash /></button>
+                    <button className="btn ghost icon sm" title="Remove" aria-label="Remove option" onClick={async () => { if (await ask({ title: `Remove ${o.label}?`, body: o.status === "draft" && o.version === 1 ? "This draft hasn't been shared, so it will be deleted." : "The client won't see it any more. Its history is kept.", confirm: "Remove", danger: true })) run(() => desk.post<Project>(`${base}/options/${o.id}/archive`)); }}><Icon.trash /></button>
                   </>}
                 </div>
                 <OptionDoc o={o} sceneLabel={t.scene_label} showInternal={me.role !== "client"} />
                 {(o.history?.length || 0) > 0 && <button className="btn ghost sm" onClick={() => setHistory(history === o.id ? "" : o.id)}>{history === o.id ? "Hide" : "Show"} earlier versions ({o.history!.length})</button>}
                 {history === o.id && o.history!.slice().reverse().map((h, i) => <div key={i} className="oldver"><small>v{h.version} · {timeAgo(h.at)}</small><OptionDoc o={{ ...o, ...h, notes_internal: "" } as Option} sceneLabel={t.scene_label} /></div>)}
                 {admin && slot.status !== "approved" && o.status !== "archived" && (
-                  <button className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => window.confirm(`Mark ${o.label} as approved without client review? Use this for packages without script approval, or approval received on WhatsApp/email.`) && run(() => desk.post<Project>(`${base}/options/${o.id}/approve-internal`), "Moved to production")}><Icon.check /> Approve internally</button>
+                  <button className="btn sm ghost" style={{ marginTop: 8 }} onClick={async () => { if (await ask({ title: `Approve ${o.label} without client review?`, body: "Use this when the package doesn't include script sign-off, or when the client approved on WhatsApp or email. The script goes straight to production.", confirm: "Approve script" })) run(() => desk.post<Project>(`${base}/options/${o.id}/approve-internal`), "Approved. It's on the production board now."); }}><Icon.check /> Approve for client</button>
                 )}
               </article>
             ))}
@@ -253,7 +257,7 @@ function CopyModal({ p, slot, o, onClose, run }: { p: Project; slot: Slot; o: Op
   return (
     <Modal title={`Copy ${o.label} to other deliverables`} onClose={onClose}
       actions={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ids.length} onClick={() => run(() => desk.post<Project>(`/projects/${p.id}/slots/${slot.id}/options/${o.id}/copy`, { slot_ids: ids }), `Copied to ${ids.length} deliverable${ids.length > 1 ? "s" : ""}`).then(onClose)}>Copy as drafts</button></>}>
-      <p className="muted">Each copy is a separate draft you can adapt (e.g. a different hook per video).</p>
+      <p className="muted">Each copy is a separate draft, so you can change it for each one, for example with a different hook.</p>
       <SlotChecklist slots={targets} ids={ids} setIds={setIds} />
     </Modal>
   );
@@ -263,11 +267,11 @@ function ShareModal({ p, slots, onClose, run }: { p: Project; slots: Slot[]; onC
   const [ids, setIds] = useState(slots.map((s) => s.id));
   const [msg, setMsg] = useState("");
   return (
-    <Modal title="Share scripts with the client" onClose={onClose}
-      actions={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ids.length} onClick={() => run(() => desk.post<Project>(`/projects/${p.id}/share`, { slot_ids: ids, message: msg }), "Shared. The client sees them on their review link.").then(onClose)}><Icon.share /> Share {ids.length}</button></>}>
-      <p className="muted">Draft options in these deliverables become visible to the client for review. Internal notes stay hidden.</p>
+    <Modal title="Send scripts to the client" onClose={onClose}
+      actions={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ids.length} onClick={() => run(() => desk.post<Project>(`/projects/${p.id}/share`, { slot_ids: ids, message: msg }), "Sent. The client can review them on their link.").then(onClose)}><Icon.share /> Send {ids.length} to client</button></>}>
+      <p className="muted">The client will see the draft options in the deliverables you pick. Team notes stay hidden.</p>
       <SlotChecklist slots={slots} ids={ids} setIds={setIds} />
-      <label className="field"><span className="label">Message to the client <em>optional</em></span><textarea className="short" value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="e.g. Three directions for video 1. Option B is our favourite." /></label>
+      <label className="field"><span className="label">Message to the client <em>optional</em></span><textarea className="short" value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="e.g. Here are three directions for Video 1. We like Option B best." /></label>
     </Modal>
   );
 }
@@ -288,8 +292,8 @@ function ProductionTab({ p, setP }: { p: Project; setP: (p: Project) => void }) 
   const pending = p.slots.length - approved.length;
   return (
     <div className="stack">
-      {pending > 0 && <p className="muted">{pending} deliverable{pending > 1 ? "s are" : " is"} still in scripting or client review. Only approved scripts appear here.</p>}
-      {approved.length === 0 ? <Empty title="Nothing ready for production yet">Scripts show up here once the client approves them.</Empty> :
+      {pending > 0 && <p className="muted">{pending} deliverable{pending > 1 ? "s are" : " is"} still being scripted or reviewed by the client. Only approved scripts appear here.</p>}
+      {approved.length === 0 ? <Empty title="Nothing to produce yet">Scripts appear here once the client approves them.</Empty> :
         approved.map((s) => <ProdEditor key={s.id} p={p} slot={s} onSaved={setP} />)}
     </div>
   );

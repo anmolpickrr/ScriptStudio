@@ -11,6 +11,16 @@ export function Pill({ k, children }: { k: string; children: ReactNode }) {
   return <span className={`dpill s-${k}`}><i />{children}</span>;
 }
 
+/** What the client sees: no internal production steps. */
+export function ClientSlotPill({ s }: { s: Slot }) {
+  const pr = s.production?.status;
+  const [k, l] = s.status === "client_review" ? ["client_review", "Ready for your review"]
+    : s.status === "changes_requested" ? ["changes_requested", "Being revised"]
+    : s.status === "scripting" ? ["scripting", "In progress"]
+    : pr === "delivered" ? ["p_delivered", "Delivered"] : pr && pr !== "ready" ? ["p_in", "In production"] : ["p_ready", "Approved"];
+  return <Pill k={k}>{l}</Pill>;
+}
+
 export function SlotPill({ s }: { s: Slot }) {
   const st = slotStage(s);
   return <Pill k={st.key}>{st.label}</Pill>;
@@ -57,7 +67,7 @@ function UrlList({ value, onChange, placeholder }: { value: string[]; onChange: 
           {rows.length > 1 && <button type="button" className="btn ghost icon sm" aria-label="Remove link" onClick={() => onChange(rows.filter((_, j) => j !== i))}><Icon.trash /></button>}
         </div>
       ))}
-      <button type="button" className="btn ghost sm" onClick={() => onChange([...rows, ""])}><Icon.plus /> Add another link</button>
+      <button type="button" className="btn ghost sm" onClick={() => onChange([...rows, ""])}><Icon.plus /> Add a link</button>
     </div>
   );
 }
@@ -110,12 +120,12 @@ export function BriefForm({ cat, t, brief, onChange, saving, footer }: {
   const pct = req.length ? Math.round(((req.length - missing.length) / req.length) * 100) : 100;
   const assets = t.fields.filter((f) => f.asset);
   const copyChecklist = () => {
-    const lines = [`Hi! To start your ${t.label} creatives, please share:`, ""];
+    const lines = [`Hi! To get started on your ${t.label.toLowerCase()} creatives, could you please share:`, ""];
     missing.forEach((f) => lines.push(`• ${f.label}${f.placeholder ? ` (e.g. ${f.placeholder})` : ""}`));
     const optional = t.fields.filter((f) => !f.required && f.asset && visibleField(f, brief) && isEmpty(brief[f.key]));
-    if (optional.length) { lines.push("", "Nice to have:"); optional.forEach((f) => lines.push(`• ${f.label}`)); }
-    lines.push("", "Drive links work best for images and videos. Thank you!");
-    navigator.clipboard?.writeText(lines.join("\n")).then(() => toast("Checklist copied. Paste it to the client on WhatsApp or email.", "ok"), () => toast("Couldn't copy", "error"));
+    if (optional.length) { lines.push("", "If you have them, these help too:"); optional.forEach((f) => lines.push(`• ${f.label}`)); }
+    lines.push("", "A Google Drive link works best for images and videos. Thanks!");
+    navigator.clipboard?.writeText(lines.join("\n")).then(() => toast("Message copied. Paste it into WhatsApp or email.", "ok"), () => toast("Your browser blocked copying. Please try again.", "error"));
   };
   return (
     <div className="brief-layout">
@@ -133,7 +143,7 @@ export function BriefForm({ cat, t, brief, onChange, saving, footer }: {
                     <div key={f.key} id={`w-${f.key}`} className={`field ${["textarea", "urls", "multi", "checklist"].includes(f.type) ? "wide" : ""}`}>
                       <label className="label" htmlFor={`f-${f.key}`} id={`l-${f.key}`}>
                         {f.label}{f.required ? <span className="req" aria-label="required">*</span> : <em>optional</em>}
-                        {f.asset && <span className="asset-tag">from client</span>}
+                        {f.asset && <span className="asset-tag">From client</span>}
                         {miss && <span className="miss-dot" title="Required" />}
                       </label>
                       <FieldInput f={f} value={brief[f.key]} onChange={(v) => onChange({ ...brief, [f.key]: v })} />
@@ -149,17 +159,17 @@ export function BriefForm({ cat, t, brief, onChange, saving, footer }: {
       </div>
       <aside className="brief-side">
         <div className="card">
-          <div className="sec-row"><h3>Brief completeness</h3><span className="small muted">{saving}</span></div>
+          <div className="sec-row"><h3>Brief progress</h3><span className="small muted">{saving}</span></div>
           <div className="dmeter"><i style={{ width: `${pct}%` }} className={pct === 100 ? "full" : ""} /></div>
-          <p className="small" style={{ margin: "8px 0 0" }}><b>{pct}%</b> · {missing.length ? `${missing.length} required item${missing.length > 1 ? "s" : ""} left` : "Everything required is in. Ready to submit."}</p>
-          {missing.length > 0 && <ul className="misslist">{missing.map((f) => <li key={f.key}><a href={`#w-${f.key}`} onClick={(e) => { e.preventDefault(); document.getElementById(`w-${f.key}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>{f.label}</a>{f.asset && <span className="asset-tag">client</span>}</li>)}</ul>}
+          <p className="small" style={{ margin: "8px 0 0" }}><b>{pct}%</b> · {missing.length ? `${missing.length} required field${missing.length > 1 ? "s" : ""} to go` : "All required fields are filled in. You can submit."}</p>
+          {missing.length > 0 && <ul className="misslist">{missing.map((f) => <li key={f.key}><a href={`#w-${f.key}`} onClick={(e) => { e.preventDefault(); document.getElementById(`w-${f.key}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>{f.label}</a>{f.asset && <span className="asset-tag">Client</span>}</li>)}</ul>}
         </div>
         <div className="card">
-          <h3>Collect from the client</h3>
+          <h3>Get from the client</h3>
           <ul className="assetlist">
             {assets.map((f) => { const has = !isEmpty(brief[f.key]); return <li key={f.key} className={has ? "done" : ""}><span>{has ? <Icon.check /> : <i />}</span>{f.label}{f.required && !has && <span className="req">*</span>}</li>; })}
           </ul>
-          <button className="btn sm block" onClick={copyChecklist} style={{ marginTop: 12 }}><Icon.copy /> Copy "what we need" message</button>
+          <button className="btn sm block" onClick={copyChecklist} style={{ marginTop: 12 }}><Icon.copy /> Copy request for client</button>
         </div>
       </aside>
     </div>
@@ -208,7 +218,7 @@ export function OptionDoc({ o, sceneLabel, showInternal }: { o: Option; sceneLab
   return (
     <div className="optdoc">
       {o.title && <h3 className="od-title">{o.title}</h3>}
-      <div className="od-meta">{o.duration_sec ? <span><Icon.clock /> {o.duration_sec}s</span> : null}<span>v{o.version}</span></div>
+      <div className="od-meta">{o.duration_sec ? <span><Icon.clock /> {o.duration_sec} sec</span> : null}<span>Version {o.version}</span></div>
       {o.hook && <div className="od-hook"><small>Hook</small><p>“{o.hook}”</p></div>}
       {o.alt_hooks?.filter(Boolean).length > 0 && <div className="od-block"><small>Alternative hooks</small><ol>{o.alt_hooks.filter(Boolean).map((h, i) => <li key={i}>“{h}”</li>)}</ol></div>}
       {o.concept && <div className="od-block"><small>Concept</small><p>{o.concept}</p></div>}
@@ -219,15 +229,15 @@ export function OptionDoc({ o, sceneLabel, showInternal }: { o: Option; sceneLab
             <div className="od-scene" key={i}>
               <div className="od-sn">{sceneLabel} {i + 1}{s.label && <b> · {s.label}</b>}</div>
               {s.visual && <p><small>Visual</small>{s.visual}</p>}
-              {s.vo && <p className="vo"><small>VO / dialogue</small>“{s.vo}”</p>}
+              {s.vo && <p className="vo"><small>Voiceover / dialogue</small>“{s.vo}”</p>}
               {s.on_screen && <p><small>On-screen text</small>{s.on_screen}</p>}
             </div>
           ))}
         </div>
       )}
-      {o.on_screen_text && <div className="od-block"><small>On-screen text (all {sceneLabel.toLowerCase()}s)</small><p>{o.on_screen_text}</p></div>}
+      {o.on_screen_text && <div className="od-block"><small>On-screen text throughout</small><p>{o.on_screen_text}</p></div>}
       {o.cta && <div className="od-block"><small>CTA</small><p><b>{o.cta}</b></p></div>}
-      {showInternal && o.notes_internal && <div className="od-block internal"><small>Internal notes (team only)</small><p>{o.notes_internal}</p></div>}
+      {showInternal && o.notes_internal && <div className="od-block internal"><small>Team notes (not shown to the client)</small><p>{o.notes_internal}</p></div>}
     </div>
   );
 }
@@ -242,7 +252,7 @@ export type OptionDraft = Pick<Option, "title" | "hook" | "alt_hooks" | "concept
 export function OptionEditor({ initial, t, p, onSave, onClose }: {
   initial?: Option; t: CType; p: Project; onSave: (o: OptionDraft) => Promise<void>; onClose: () => void;
 }) {
-  const defaultScenes = t.kind === "video" ? ["Hook", "Relatable moment", "Problem realisation", "Product & CTA"] : t.id === "carousel" ? Array.from({ length: Number(p.brief.slides) || 5 }, (_, i) => `Slide ${i + 1}`) : ["Main frame"];
+  const defaultScenes = t.kind === "video" ? ["Hook", "Relatable moment", "Problem realisation", "Product and CTA"] : t.id === "carousel" ? Array.from({ length: Number(p.brief.slides) || 5 }, (_, i) => `Slide ${i + 1}`) : ["Main frame"];
   const [o, setO] = useState<OptionDraft>(() => initial ? { ...initial, alt_hooks: initial.alt_hooks || [], notes_internal: initial.notes_internal || "" } : {
     title: "", hook: "", alt_hooks: [], concept: "", visual_direction: "", on_screen_text: String(p.brief.mandatory_text || ""),
     cta: String(p.brief.cta || ""), duration_sec: (p.brief.duration_sec as number) || null, notes_internal: "",
@@ -258,33 +268,33 @@ export function OptionEditor({ initial, t, p, onSave, onClose }: {
   const sl = t.scene_label;
   const wasShared = initial && initial.status !== "draft";
   return (
-    <Modal wide title={initial ? `Edit ${initial.label}` : "New script option"} onClose={onClose}
-      actions={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save} disabled={busy}>{busy ? <Spinner /> : <Icon.save />} Save{wasShared ? ` as v${initial!.version + 1}` : ""}</button></>}>
-      {wasShared && <p className="banner info" style={{ marginTop: 8 }}>The client has seen v{initial!.version}. Saving changes creates v{initial!.version + 1} as a draft; share it again when ready. v{initial!.version} stays in history.</p>}
+    <Modal wide title={initial ? `Edit ${initial.label}` : "Add a script option"} onClose={onClose}
+      actions={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save} disabled={busy}>{busy ? <Spinner /> : <Icon.save />} {wasShared ? `Save as version ${initial!.version + 1}` : "Save"}</button></>}>
+      {wasShared && <p className="banner info" style={{ marginTop: 8 }}>The client has already seen version {initial!.version}. Your changes will be saved as version {initial!.version + 1}, which you can send to them when it\'s ready. Version {initial!.version} stays in the history.</p>}
       <div className="grid2">
-        <label className="field"><span className="label">Title / concept name</span><input type="text" value={o.title} onChange={(e) => set("title", e.target.value)} placeholder="e.g. Phone Active, Neend Off" /></label>
-        {t.kind === "video" && <label className="field"><span className="label">Duration (sec){p.brief.duration_sec ? <em>brief: max {String(p.brief.duration_sec)}s</em> : null}</span><input type="number" min={1} value={o.duration_sec ?? ""} onChange={(e) => set("duration_sec", e.target.value ? Number(e.target.value) : null)} /></label>}
+        <label className="field"><span className="label">Concept name</span><input type="text" value={o.title} onChange={(e) => set("title", e.target.value)} placeholder="e.g. Phone Active, Neend Off" /></label>
+        {t.kind === "video" && <label className="field"><span className="label">Length (seconds){p.brief.duration_sec ? <em>brief says up to {String(p.brief.duration_sec)} sec</em> : null}</span><input type="number" min={1} value={o.duration_sec ?? ""} onChange={(e) => set("duration_sec", e.target.value ? Number(e.target.value) : null)} /></label>}
       </div>
-      <label className="field"><span className="label">Hook <em>{t.kind === "video" ? "first 2-3 seconds" : "headline"}</em></span><input type="text" value={o.hook} onChange={(e) => set("hook", e.target.value)} /></label>
+      <label className="field"><span className="label">Hook <em>{t.kind === "video" ? "the first 2-3 seconds" : "the headline"}</em></span><input type="text" value={o.hook} onChange={(e) => set("hook", e.target.value)} /></label>
       <div className="field"><span className="label">Alternative hooks <em>optional</em></span>
         {o.alt_hooks.map((h, i) => <div className="row" key={i} style={{ flexWrap: "nowrap", marginBottom: 6 }}><input type="text" value={h} onChange={(e) => set("alt_hooks", o.alt_hooks.map((x, j) => j === i ? e.target.value : x))} /><button className="btn ghost icon sm" aria-label="Remove hook" onClick={() => set("alt_hooks", o.alt_hooks.filter((_, j) => j !== i))}><Icon.trash /></button></div>)}
-        {o.alt_hooks.length < 6 && <button className="btn ghost sm" onClick={() => set("alt_hooks", [...o.alt_hooks, ""])}><Icon.plus /> Add a hook</button>}
+        {o.alt_hooks.length < 6 && <button className="btn ghost sm" onClick={() => set("alt_hooks", [...o.alt_hooks, ""])}><Icon.plus /> Add another hook</button>}
       </div>
       <div className="grid2">
         <label className="field"><span className="label">Concept</span><textarea className="short" value={o.concept} onChange={(e) => set("concept", e.target.value)} /></label>
-        <label className="field"><span className="label">Visual direction / continuity</span><textarea className="short" value={o.visual_direction} onChange={(e) => set("visual_direction", e.target.value)} placeholder="Model, setting, look, camera style" /></label>
+        <label className="field"><span className="label">Visual direction</span><textarea className="short" value={o.visual_direction} onChange={(e) => set("visual_direction", e.target.value)} placeholder="Model, setting, look, camera style" /></label>
       </div>
-      <div className="field"><span className="label">{sl}s {t.kind === "video" && words > 0 && <em>{words} VO words ≈ {reading}s spoken</em>}</span>
+      <div className="field"><span className="label">{sl}s {t.kind === "video" && words > 0 && <em>{words} words of voiceover, about {reading} sec when spoken</em>}</span>
         <div className="scene-edit">
           {o.scenes.map((s, i) => (
             <div className="se-row" key={i}>
-              <div className="se-head"><b>{sl} {i + 1}</b><input type="text" value={s.label} placeholder="Name (e.g. Hook)" onChange={(e) => setScene(i, "label", e.target.value)} />
+              <div className="se-head"><b>{sl} {i + 1}</b><input type="text" value={s.label} placeholder="Name, e.g. Hook" onChange={(e) => setScene(i, "label", e.target.value)} />
                 <button className="btn ghost icon sm" disabled={i === 0} aria-label="Move up" onClick={() => move(i, -1)}>↑</button>
                 <button className="btn ghost icon sm" disabled={i === o.scenes.length - 1} aria-label="Move down" onClick={() => move(i, 1)}>↓</button>
                 <button className="btn ghost icon sm" aria-label={`Remove ${sl}`} onClick={() => set("scenes", o.scenes.filter((_, j) => j !== i))}><Icon.trash /></button></div>
               <div className="se-cols">
                 <textarea className="short" placeholder="Visual" value={s.visual} onChange={(e) => setScene(i, "visual", e.target.value)} />
-                <textarea className="short" placeholder={t.kind === "video" ? "VO / dialogue" : "Copy"} value={s.vo} onChange={(e) => setScene(i, "vo", e.target.value)} />
+                <textarea className="short" placeholder={t.kind === "video" ? "Voiceover or dialogue" : "Copy"} value={s.vo} onChange={(e) => setScene(i, "vo", e.target.value)} />
                 <textarea className="short" placeholder="On-screen text" value={s.on_screen} onChange={(e) => setScene(i, "on_screen", e.target.value)} />
               </div>
             </div>
@@ -293,10 +303,10 @@ export function OptionEditor({ initial, t, p, onSave, onClose }: {
         </div>
       </div>
       <div className="grid2">
-        <label className="field"><span className="label">On-screen text throughout</span><textarea className="short" value={o.on_screen_text} onChange={(e) => set("on_screen_text", e.target.value)} /></label>
+        <label className="field"><span className="label">On-screen text in every {sl.toLowerCase()}</span><textarea className="short" value={o.on_screen_text} onChange={(e) => set("on_screen_text", e.target.value)} /></label>
         <label className="field"><span className="label">CTA</span><input type="text" value={o.cta} onChange={(e) => set("cta", e.target.value)} /></label>
       </div>
-      <label className="field"><span className="label">Internal notes <em>never shown to the client</em></span><textarea className="short" value={o.notes_internal || ""} onChange={(e) => set("notes_internal", e.target.value)} /></label>
+      <label className="field"><span className="label">Team notes <em>not shown to the client</em></span><textarea className="short" value={o.notes_internal || ""} onChange={(e) => set("notes_internal", e.target.value)} /></label>
     </Modal>
   );
 }
@@ -311,16 +321,16 @@ export function Thread({ comments, onPost, placeholder, allowInternal }: {
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [comments.length]);
-  const KIND: Record<string, string> = { approve: "Approved", changes: "Requested changes", prefer: "Preferred", note: "Note", comment: "" };
+  const KIND: Record<string, string> = { approve: "Approved", changes: "Changes requested", prefer: "Picked", note: "Note", comment: "" };
   return (
     <div className="thread">
       {comments.length === 0 && <p className="muted small">No messages yet.</p>}
       {comments.map((c) => (
         <div key={c.id} className={`msg r-${c.role} ${c.internal ? "internal" : ""}`}>
-          <div className="msg-h"><b>{c.author}</b><span className={`role-tag r-${c.role}`}>{c.role === "client" ? "Client" : c.role === "kam" ? "KAM" : "Creative"}</span>
+          <div className="msg-h"><b>{c.author}</b><span className={`role-tag r-${c.role}`}>{c.role === "client" ? "Client" : c.role === "kam" ? "Account manager" : "Creative team"}</span>
             {KIND[c.kind] && <Pill k={`k_${c.kind}`}>{KIND[c.kind]}{c.option_label ? ` · ${c.option_label}${c.version ? ` v${c.version}` : ""}` : ""}</Pill>}
             {!KIND[c.kind] && c.option_label && <span className="small muted">on {c.option_label}</span>}
-            {c.internal && <span className="small muted">· team only</span>}<span className="grow" /><time className="small muted">{timeAgo(c.at)}</time></div>
+            {c.internal && <span className="small muted">· Team only</span>}<span className="grow" /><time className="small muted">{timeAgo(c.at)}</time></div>
           {c.text && <p>{c.text}</p>}
         </div>
       ))}
@@ -329,7 +339,7 @@ export function Thread({ comments, onPost, placeholder, allowInternal }: {
         <form className="thread-form" onSubmit={async (e) => { e.preventDefault(); if (!text.trim()) return; setBusy(true); try { await onPost(text.trim(), internal); setText(""); } finally { setBusy(false); } }}>
           <textarea className="short" value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder || "Write a message…"} aria-label="Message" />
           <div className="row">
-            {allowInternal && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Team only (hidden from client)</label>}
+            {allowInternal && <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} /> Team only (hidden from the client)</label>}
             <span className="grow" /><button className="btn sm primary" disabled={busy || !text.trim()}>{busy ? <Spinner /> : "Send"}</button>
           </div>
         </form>
@@ -346,4 +356,25 @@ export function useDebounced<T>(value: T, ms: number) {
 
 export function useFilter<T>(items: T[], text: (x: T) => string, q: string) {
   return useMemo(() => { const s = q.trim().toLowerCase(); return s ? items.filter((x) => text(x).toLowerCase().includes(s)) : items; }, [items, q, text]);
+}
+
+// ------------------------------------------------------------------ in-app confirm / prompt (instead of browser pop-ups)
+
+type AskOpts = { title: string; body?: ReactNode; confirm: string; danger?: boolean; input?: string; inputLabel?: string };
+/** `const [ask, askUi] = useAsk();` then `if (await ask({...}))` — returns false on cancel, true (or the typed text) on confirm. */
+export function useAsk(): [(o: AskOpts) => Promise<string | false>, ReactNode] {
+  const [cur, setCur] = useState<(AskOpts & { resolve: (v: string | false) => void }) | null>(null);
+  const [val, setVal] = useState("");
+  const ask = (o: AskOpts) => new Promise<string | false>((resolve) => { setVal(o.input ?? ""); setCur({ ...o, resolve }); });
+  const close = (v: string | false) => { cur?.resolve(v); setCur(null); };
+  const ui = cur && (
+    <Modal title={cur.title} onClose={() => close(false)}
+      actions={<><button className="btn ghost" onClick={() => close(false)}>Cancel</button>
+        <button className={`btn ${cur.danger ? "danger" : "primary"}`} autoFocus={cur.input === undefined} disabled={cur.input !== undefined && !val.trim()} onClick={() => close(cur.input !== undefined ? val.trim() : "ok")}>{cur.confirm}</button></>}>
+      {cur.body && <div className="muted">{cur.body}</div>}
+      {cur.input !== undefined && <label className="field"><span className="label">{cur.inputLabel}</span>
+        <input type="text" autoFocus value={val} onChange={(e) => setVal(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && val.trim()) close(val.trim()); }} /></label>}
+    </Modal>
+  );
+  return [ask, ui];
 }

@@ -18,7 +18,7 @@ export function ProdEditor({ p, slot, onSaved, team: teamIn }: { p: Project; slo
   const dirty = JSON.stringify(f) !== JSON.stringify({ status: pr.status, assignees: pr.assignees || [], due: pr.due || "", delivery_link: pr.delivery_link || "", notes: pr.notes || "" });
   const save = async () => {
     setBusy(true);
-    try { onSaved(await desk.put<Project>(`/projects/${p.id}/slots/${slot.id}/production`, f)); toast("Production updated", "ok"); }
+    try { onSaved(await desk.put<Project>(`/projects/${p.id}/slots/${slot.id}/production`, f)); toast("Saved", "ok"); }
     catch (e) { toast((e as Error).message, "error"); } finally { setBusy(false); }
   };
   const o = slot.options.find((x) => x.id === slot.approved_option);
@@ -27,19 +27,19 @@ export function ProdEditor({ p, slot, onSaved, team: teamIn }: { p: Project; slo
   return (
     <div className="card prodrow">
       <div className="sec-row" style={{ flexWrap: "wrap", gap: 8 }}>
-        <div className="row"><b style={{ fontSize: 15 }}>{slot.title}</b><Pill k={`p_${pr.status}`}>{PROD_LABEL[pr.status]}</Pill>{o && <span className="small muted">{o.label} v{o.version}{o.title ? ` · ${o.title}` : ""}</span>}</div>
-        <button className="btn ghost sm" onClick={() => setOpen(true)}><Icon.doc /> Approved script</button>
+        <div className="row"><b style={{ fontSize: 15 }}>{slot.title}</b><Pill k={`p_${pr.status}`}>{PROD_LABEL[pr.status]}</Pill>{o && <span className="small muted">{o.label}, version {o.version}{o.title ? ` · ${o.title}` : ""}</span>}</div>
+        <button className="btn ghost sm" onClick={() => setOpen(true)}><Icon.doc /> View script</button>
       </div>
       <div className="prodgrid">
         <label className="field"><span className="label">Status</span>
           <select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as ProdStatus })}>{PROD_ORDER.map((s) => <option key={s} value={s}>{PROD_LABEL[s]}</option>)}</select></label>
         <div className="field"><span className="label">Assigned to</span>
-          {active.length === 0 ? <p className="hint">Add designers and editors under People first.</p> : (
+          {active.length === 0 ? <p className="hint">No one on the team yet. Add designers and editors on the People page.</p> : (
             <div className="optgrid">{active.map((m) => <label key={m.id} className={`dopt ${f.assignees.includes(m.id) ? "on" : ""}`}><input type="checkbox" checked={f.assignees.includes(m.id)} onChange={() => setF({ ...f, assignees: f.assignees.includes(m.id) ? f.assignees.filter((x) => x !== m.id) : [...f.assignees, m.id] })} />{m.name}<small>{m.skill}</small></label>)}</div>)}
         </div>
         <label className="field"><span className="label">Due</span><input type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} /></label>
-        <label className="field"><span className="label">Delivery link {f.status === "delivered" && <span className="req">*</span>}</span><input type="url" value={f.delivery_link} placeholder="Drive folder or file" onChange={(e) => setF({ ...f, delivery_link: e.target.value })} /></label>
-        <label className="field wide"><span className="label">Production notes <em>team only</em></span><input type="text" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></label>
+        <label className="field"><span className="label">Delivery link {f.status === "delivered" && <span className="req">*</span>}</span><input type="url" value={f.delivery_link} placeholder="Link to the Drive folder or file" onChange={(e) => setF({ ...f, delivery_link: e.target.value })} /></label>
+        <label className="field wide"><span className="label">Notes <em>team only</em></span><input type="text" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></label>
       </div>
       {dirty && <div className="row" style={{ justifyContent: "flex-end", marginTop: 12 }}><button className="btn primary sm" onClick={save} disabled={busy}>{busy ? <Spinner /> : <Icon.save />} Save</button></div>}
       {open && o && <Modal wide title={`${p.client?.name || p.client_name} · ${slot.title}`} onClose={() => setOpen(false)} actions={<button className="btn" onClick={() => setOpen(false)}>Close</button>}>
@@ -69,16 +69,16 @@ export default function ProductionBoard() {
   const replace = (np: Project) => { setProjects((ps) => ps!.map((x) => x.id === np.id ? { ...np, client_name: x.client_name, kam_name: x.kam_name } : x)); setOpen((o) => o && { p: np, s: np.slots.find((s) => s.id === o.s.id)! }); };
   return (
     <>
-      <div className="page-head"><div className="grow"><div className="eyebrow">Creative Admin</div><h1>Production bucket</h1>
-        <p>Only client-approved scripts land here. Scripts still with the client ({pending} pending approval, {revisions} revisions required) stay in scripting.</p></div>
+      <div className="page-head"><div className="grow"><div className="eyebrow">Creative admin</div><h1>Production</h1>
+        <p>Approved scripts, ready for your team. {pending + revisions > 0 ? `Still with clients: ${pending} pending approval, ${revisions} revisions required.` : "Nothing is waiting on clients right now."}</p></div>
         <div className="row">
           <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Filter by team member" style={{ width: 200 }}>
-            <option value="">Everyone</option><option value="none">Unassigned</option>{team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            <option value="">Whole team</option><option value="none">Unassigned</option>{team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
           <label className="row small"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show delivered</label>
         </div>
       </div>
-      {cards.length === 0 && !who ? <Empty title="Nothing approved yet" icon={<Icon.board />}><p>As soon as a client approves a script, it appears here under Ready for production.</p></Empty> : (
+      {cards.length === 0 && !who ? <Empty title="Nothing approved yet" icon={<Icon.board />}><p>When a client approves a script, it shows up here under Ready for production.</p></Empty> : (
         <div className="kanban" style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(240px, 1fr))` }}>
           {cols.map((col) => {
             const list = cards.filter((c) => c.s.production!.status === col).sort((a, b) => (a.s.production!.due || "9").localeCompare(b.s.production!.due || "9"));
@@ -100,7 +100,7 @@ export default function ProductionBoard() {
                     </button>
                   );
                 })}
-                {!list.length && <p className="small muted" style={{ padding: "6px 4px" }}>Nothing here</p>}
+                {!list.length && <p className="kempty">None</p>}
               </div>
             );
           })}
@@ -110,7 +110,7 @@ export default function ProductionBoard() {
         <ProdEditor p={open.p} slot={open.s} team={team} onSaved={replace} key={open.s.id + open.s.production!.updated_at} />
         <div className="grid2 top" style={{ marginTop: 14 }}>
           <div><h3 className="sec-h">Approved script</h3>{(() => { const o = open.s.options.find((x) => x.id === open.s.approved_option); return o ? <OptionDoc o={o} sceneLabel={typeOf(catalog, open.p.creative_type).scene_label} showInternal /> : null; })()}</div>
-          <div><h3 className="sec-h">Brief & assets</h3><BriefView cat={catalog} p={open.p} compact /></div>
+          <div><h3 className="sec-h">Brief and assets</h3><BriefView cat={catalog} p={open.p} compact /></div>
         </div>
       </Modal>}
     </>
