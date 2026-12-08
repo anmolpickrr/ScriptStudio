@@ -1,6 +1,6 @@
 // Brief Desk: client briefs → script options → client approval → production. Lives at /desk, separate from the
 // ScriptStudio pages (own sign-in, own data); shares only the look and the UI kit.
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, FormEvent, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ErrorBoundary, Icon, Menu, PageSkeleton, Spinner, ThemeButton, useToast } from "../components/ui";
 import { can, Catalog, desk, getToken, Me, OrderPage, ROLE_LABEL, setToken } from "./api";
@@ -14,6 +14,7 @@ import People from "./pages/People";
 import ClientHome from "./pages/ClientHome";
 import ClientProject from "./pages/ClientProject";
 import { DeskLoader, Mark, useDeskChrome } from "./Mark";
+import { Avatar, useIndicator } from "./components";
 import "./theme.css";
 import "./desk.css";
 
@@ -64,7 +65,7 @@ export default function DeskApp() {
   );
 }
 
-type NavItem = { to: string; label: string; icon: React.ReactNode; end?: boolean; badge?: number };
+type NavItem = { to: string; label: string; short?: string; icon: React.ReactNode; end?: boolean; badge?: number };
 
 function Shell() {
   const { me, signOut } = useDesk();
@@ -97,52 +98,90 @@ function Shell() {
           ...(can(me, "clients") ? [{ to: "/desk/clients", label: "Clients", icon: <Icon.star /> }] : []),
         ]],
         ...(can(me, "people") ? [["Admin", [
-          { to: "/desk/people", label: "People & access", icon: <Icon.shield /> },
+          { to: "/desk/people", label: "People & access", short: "People", icon: <Icon.shield /> },
           { to: "/desk/activity", label: "Activity", icon: <Icon.pulse /> },
         ]] as [string, NavItem[]]] : []),
       ];
   const flat = groups.flatMap(([, g]) => g);
   const side = me.role !== "client";
-  const account = (
-    <Menu trigger={(toggle) => <button className="circle-btn avatar" onClick={toggle} aria-label="Account" title={me.name}><Icon.user /></button>}>
-      {(close) => (<>
-        <div className="menu-head"><b>{me.name}</b><small>{ROLE_LABEL[me.role]}{me.email ? ` · ${me.email}` : ""}</small></div>
-        {flat.filter((n) => ["/desk/clients", "/desk/people", "/desk/activity"].includes(n.to)).map((n) => <NavLink key={n.to} to={n.to} onClick={close} className="menu-nav">{n.label}</NavLink>)}
-        {me.role !== "client" && <a href={`${import.meta.env.BASE_URL}`} onClick={close}>Open ScriptStudio<small>The AI script writer</small></a>}
-        <button onClick={() => { close(); signOut(); }}>Sign out</button>
-      </>)}
-    </Menu>
+  const nav = useNavigate();
+  const railRef = useRef<HTMLElement>(null);
+  const tabRef = useRef<HTMLElement>(null);
+  const railInd = useIndicator(railRef, "a.active .drail-ic", [loc.pathname]);
+  const tabInd = useIndicator(tabRef, "a.active", [loc.pathname]);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(t.tagName) && !t.isContentEditable) { e.preventDefault(); searchRef.current?.focus(); }
+    };
+    window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
+  }, []);
+  const search = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const v = searchRef.current?.value.trim() || "";
+    nav(v ? `/desk?q=${encodeURIComponent(v)}` : "/desk");
+    searchRef.current?.blur();
+  };
+  const role = me.owner ? "Main admin" : ROLE_LABEL[me.role];
+  const menuBody = (close: () => void) => (<>
+    <div className="menu-head"><b>{me.name}</b><small>{role}{me.email ? ` · ${me.email}` : ""}</small></div>
+    {flat.filter((n) => ["/desk/clients", "/desk/people", "/desk/activity"].includes(n.to)).map((n) => <NavLink key={n.to} to={n.to} onClick={close} className="menu-nav">{n.label}</NavLink>)}
+    {me.role !== "client" && <a href={`${import.meta.env.BASE_URL}`} onClick={close}>Open ScriptStudio<small>The AI script writer</small></a>}
+    <button onClick={() => { close(); signOut(); }}>Sign out</button>
+  </>);
+  const account = <Menu trigger={(toggle) => <button className="circle-btn avatar" onClick={toggle} aria-label="Account" title={me.name}><Icon.user /></button>}>{menuBody}</Menu>;
+  const chip = (
+    <Menu trigger={(toggle) => (
+      <button className="dtop-me" onClick={toggle} aria-label={`Account: ${me.name}`}>
+        <Avatar name={me.name} person /><span><b>{me.name}</b><small>{role}</small></span><Icon.down />
+      </button>)}>{menuBody}</Menu>
   );
   const newBrief = can(me, "briefs");
   return (
     <div className={`app shell desk ${side ? "has-side" : ""}`}>
       {side && (
-        <aside className="dside" aria-label="Brief Desk">
-          <NavLink className="dside-brand" to="/desk" aria-label="Brief Desk home"><Mark className="dside-mark" /><span><b>Brief Desk</b><small>Creative Ops</small></span></NavLink>
-          {newBrief && <NavLink to="/desk/briefs/new" className="btn primary block dside-new"><Icon.plus /> New brief</NavLink>}
-          <nav className="dside-nav">
-            {groups.map(([label, items]) => (
-              <div key={label} className="dside-group">
-                {label && <span className="dside-label">{label}</span>}
-                {items.map((n) => <NavLink key={n.to} to={n.to} end={n.end}>{n.icon}<span className="grow">{n.label}</span>{n.badge ? <span className="dside-badge">{n.badge > 999 ? "999+" : n.badge}</span> : null}</NavLink>)}
-              </div>
-            ))}
+        <aside className="drail" aria-label="Brief Desk">
+          <NavLink className="drail-logo" to="/desk" aria-label="Brief Desk home"><Mark className="drail-mark" /></NavLink>
+          {newBrief && <NavLink to="/desk/briefs/new" className="drail-new" aria-label="New brief" title="New brief"><Icon.plus /></NavLink>}
+          <nav className="drail-nav" ref={railRef}>
+            <span className="drail-ind" style={railInd} aria-hidden />
+            {groups.map(([label, items], gi) => {
+              return (
+                <div key={label} className="drail-group" role="group" aria-label={label || undefined}>
+                  {gi > 0 && <span className="drail-sep" aria-hidden />}
+                  {items.map((n) => (
+                    <NavLink key={n.to} to={n.to} end={n.end} className="drail-item" title={n.label}>
+                      <span className="drail-ic">{n.icon}{n.badge ? <i className="drail-badge">{n.badge > 99 ? "99+" : n.badge}</i> : null}</span>
+                      <span className="drail-l">{n.short || n.label}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              );
+            })}
           </nav>
-          <div className="dside-foot">
-            <div className="dside-me">
-              <span className="dside-av" aria-hidden>{me.name.slice(0, 1).toUpperCase()}</span>
-              <span className="grow"><b>{me.name}</b><small>{me.owner ? "Main admin" : ROLE_LABEL[me.role]}</small></span>
-            </div>
-            <div className="dside-actions">
-              <ThemeButton />
-              <a className="btn sm ghost" href={`${import.meta.env.BASE_URL}`} title="Open ScriptStudio, the AI script writer">ScriptStudio</a>
-              <button className="btn sm ghost" onClick={signOut}>Sign out</button>
-            </div>
+          <div className="drail-foot">
+            <a className="drail-item" href={`${import.meta.env.BASE_URL}`} title="Open ScriptStudio, the AI script writer">
+              <span className="drail-ic"><Icon.spark /></span><span className="drail-l">Studio</span>
+            </a>
           </div>
         </aside>
       )}
+      {side && (
+        <header className="dtop">
+          <form className="dtop-search" role="search" onSubmit={search}>
+            <Icon.search />
+            <input ref={searchRef} type="search" placeholder="Search orders, clients, products" aria-label="Search everywhere" />
+            <kbd aria-hidden>/</kbd>
+          </form>
+          <div className="dtop-tools">
+            <ThemeButton />
+            {chip}
+          </div>
+        </header>
+      )}
       <header className="dhead">
-        <NavLink className="dhead-brand" to="/desk" aria-label="Brief Desk home"><Mark className="dhead-mark" /><b>Brief Desk</b></NavLink>
+        <NavLink className="dhead-brand" to="/desk" aria-label="Brief Desk home"><Mark className="dhead-mark" /></NavLink>
         <div className="dhead-tools">
           <ThemeButton />
           {account}
@@ -173,8 +212,9 @@ function Shell() {
         </ErrorBoundary>
       </main>
       {side && (
-        <nav className="tabbar dtabbar" aria-label="Brief Desk navigation">
-          {(side ? [flat[0], flat[1], ...flat.slice(2).filter((n) => n.to === "/desk/production" || n.to === "/desk/reports")].slice(0, 4) : flat).map((n) => <NavLink key={n.to} to={n.to} end={n.end}>{n.icon}<span>{n.label}</span></NavLink>)}
+        <nav className="tabbar dtabbar" aria-label="Brief Desk navigation" ref={tabRef}>
+          <span className="dtab-ind" style={tabInd} aria-hidden />
+          {[flat[0], flat[1], ...flat.slice(2).filter((n) => n.to === "/desk/production" || n.to === "/desk/reports")].slice(0, 4).map((n) => <NavLink key={n.to} to={n.to} end={n.end}>{n.icon}<span>{n.short || n.label}</span></NavLink>)}
           {newBrief && <NavLink to="/desk/briefs/new" className="tab-new" aria-label="New brief"><Icon.plus /></NavLink>}
         </nav>
       )}
@@ -188,7 +228,7 @@ function AuthFrame({ children }: { children: React.ReactNode }) {
   return (
     <div className="desk-auth">
       <div className="desk-auth-card card">
-        <div className="dauth-brand"><Mark className="dauth-mark" /><span><b>Brief Desk</b><small>Creative Ops · FASTRR</small></span></div>
+        <div className="dauth-brand"><Mark className="dauth-mark" /><span className="sr-only">Brief Desk</span></div>
         {children}
       </div>
       <div className="desk-auth-side">

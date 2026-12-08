@@ -8,7 +8,7 @@ import {
   ROLE_LABEL, Stage, STAGE_KEY, STAGE_LABEL, STAGES,
 } from "../api";
 import { useDesk } from "../DeskApp";
-import { Avatar, Empty, Pill, SlotPill, typeOf, useDebounced } from "../components";
+import { Avatar, Empty, Pill, SlotPill, typeOf, useCountUp, useDebounced, useIndicator } from "../components";
 
 type View = { id: string; label: string; stages?: Stage[]; due?: string; mine?: boolean };
 
@@ -52,6 +52,10 @@ export default function Orders({ preset }: { preset?: "my" }) {
     setSp(n, { replace: true });
   }, [sp, setSp]);
   useEffect(() => { if (q !== get("q")) set({ q }); }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const urlQ = sp.get("q") || "";
+  useEffect(() => { if (urlQ !== q) setQIn(urlQ); }, [urlQ]); // eslint-disable-line react-hooks/exhaustive-deps
+  const segRef = useRef<HTMLDivElement>(null);
+  const segInd = useIndicator(segRef, "button.on", [view.id, stage]);
 
   const params = useMemo(() => {
     const p = new URLSearchParams();
@@ -142,7 +146,8 @@ export default function Orders({ preset }: { preset?: "my" }) {
         onView={(id) => set({ view: id === "all" || id === view.id ? "" : id, stage: "" })} onWeek={() => set({ view: "", stage: "", due: "week", sort: "due", dir: "asc" })} />}
 
       <div className="oviews">
-        <div className="oseg" role="tablist" aria-label="Views">
+        <div className="oseg" role="tablist" aria-label="Views" ref={segRef}>
+          <span className="oseg-ind" style={segInd} aria-hidden />
           {views.map((v) => <button key={v.id} role="tab" aria-selected={view.id === v.id && !stage} className={view.id === v.id && !stage ? "on" : ""} onClick={() => set({ view: v.id === "all" ? "" : v.id, stage: "" })}>{v.label}</button>)}
         </div>
         {preset !== "my" && me.role !== "client" && <label className="omine"><input type="checkbox" role="switch" checked={mine} onChange={(e) => set({ mine: e.target.checked ? "1" : "" })} /><i aria-hidden /> Only mine</label>}
@@ -171,12 +176,12 @@ export default function Orders({ preset }: { preset?: "my" }) {
           {!loading && items.length === 0 ? (
             <div className="oempty">{filtersOn || view.id !== "all" ? <>No orders match. <button className="linkbtn" onClick={() => { setQIn(""); setSp(new URLSearchParams(), { replace: true }); }}>Show all orders</button></>
               : can(me, "briefs") ? <>No orders yet. <Link to="/desk/briefs/new">Create the first brief</Link></> : "No orders yet."}</div>
-          ) : items.map((r) => {
+          ) : items.map((r, ri) => {
             const t = typeOf(catalog, r.creative_type);
             const tier = t?.tiers.find((x) => x.id === r.tier);
             const late = overdue(r.due_date) && r.stage !== "delivered";
             return (
-              <div key={r.id} role="row" className={`or ${sel.has(r.id) ? "sel" : ""}`} onClick={() => setPeek(r)} tabIndex={0}
+              <div key={r.id} role="row" className={`or ${sel.has(r.id) ? "sel" : ""}`} style={{ "--i": Math.min(ri, 14) } as React.CSSProperties} onClick={() => setPeek(r)} tabIndex={0}
                    onKeyDown={(e) => { if (e.key === "Enter") nav(`/desk/p/${r.id}`); if (e.key === " ") { e.preventDefault(); setPeek(r); } }}>
                 <span className="ock" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${r.title}`} checked={sel.has(r.id)} onChange={() => { const n = new Set(sel); n.has(r.id) ? n.delete(r.id) : n.add(r.id); setSel(n); }} /></span>
                 <span className="oc-title"><Avatar name={r.client_name} /><span className="oc-tt"><Link to={`/desk/p/${r.id}`} className="otitle" tabIndex={-1} onClick={(e) => e.stopPropagation()}><b>{r.title}</b></Link><small>{r.client_name} · {t?.short || r.creative_type}{tier ? ` · ${tier.label}` : ""}</small></span></span>
@@ -286,7 +291,7 @@ function Overview({ catalog, role, qs, kpi, view, onView, onPeek, onWeek, tick }
         {cards.map((k) => (
           <button key={k.id} className={`okpi ${k.bad ? "bad" : ""} ${view === k.id ? "on" : ""}`} aria-pressed={view === k.id} onClick={() => onView(k.id)}>
             <span className="okpi-head"><span className="okpi-ic">{k.icon}</span><span className="okpi-label">{k.label}</span></span>
-            <b className="okpi-n">{fmt(k.n)}</b>
+            <b className="okpi-n">{kpi ? <CountUp n={k.n} /> : "–"}</b>
             <small>{k.sub}</small>
           </button>
         ))}
@@ -295,7 +300,7 @@ function Overview({ catalog, role, qs, kpi, view, onView, onPeek, onWeek, tick }
       <section className="oweek" aria-label="Due this week">
         <div className="oweek-head"><h3>Due this week</h3>{week && week.total > 0 && <button className="linkish" onClick={onWeek}>See all {week.total.toLocaleString("en-IN")}</button>}</div>
         {!week ? <div className="oweek-list">{[0, 1, 2].map((i) => <span key={i} className="oskel" style={{ height: 44 }} />)}</div>
-          : week.items.length === 0 ? <p className="oweek-empty">Nothing due in the next seven days.</p> : (
+          : week.items.length === 0 ? <div className="oweek-empty"><span aria-hidden><Icon.check /></span><b>A clear week</b>Nothing is due in the next seven days.</div> : (
             <ul className="oweek-list">
               {week.items.map((w) => {
                 const [y, m, d] = w.due_date.split("-").map(Number);
@@ -313,6 +318,10 @@ function Overview({ catalog, role, qs, kpi, view, onView, onPeek, onWeek, tick }
       </section>
     </div>
   );
+}
+
+function CountUp({ n }: { n: number }) {
+  return <>{useCountUp(n).toLocaleString("en-IN")}</>;
 }
 
 function SortHead({ k, sort, dir, onSort, className }: { k: string; sort: string; dir: string; onSort: (k: string) => void; className: string }) {

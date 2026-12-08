@@ -1,54 +1,61 @@
-/* Brief Desk theme: the Creative Ops Tracker's look (FASTRR palette: Sun Glare #DDFF00, Exuberant Orange #FF5A26,
-   Blue Violet #685BC7, Cloud Dancer #F0EEE9, Darkest Hour #1E1E1E). Flat warm surfaces, rounded panels, pill controls,
-   large geometric numbers, one lime highlight per row. Everything is scoped to html.desk-mode, which Brief Desk sets
-   while it is open, so ScriptStudio's own pages keep their look. */
+/* Brief Desk theme. Its own look, related to the FASTRR family by the two-bar mark: the mark's blue (#6037D7) is the
+   primary colour, on cool neutral surfaces. Headings use Bricolage Grotesque (shared with ScriptStudio), text uses Figtree.
+   Rounded-rectangle controls, white panels with a soft layered shadow, one blue hero per page.
+   Everything is scoped to html.desk-mode, which Brief Desk sets while it is open, so ScriptStudio's own pages keep their look. */
 :root.desk-mode, :root.desk-mode[data-theme="light"] {
-  --bg: #f0eee9; --s1: #fbfaf7; --panel: #fbfaf7; --s2: #f5f3ee; --s3: #ebe8e1; --s4: #e2ded5; --inset: #f7f5f1; --glass: #fbfaf7;
-  --line: #e2ded5; --line-2: #d8d4ca; --line-3: #b3afa6;
-  --text: #1e1e1e; --text-2: #3c3b38; --text-3: #6f6c64;
-  --ink: #1e1e1e; --ink-rgb: 30 30 30;
-  --violet: #685bc7; --violet-2: #5230c4; --violet-soft: #e7e4f7; --violet-line: #c9bdf4; --violet-rgb: 104 91 199;
-  --brand: #6037d7; --cobalt: #6037d7; --cobalt-deep: #5230c4; --primary: #6037d7; --primary-rgb: 96 55 215;
-  --grad: linear-gradient(90deg, #685bc7, #8f84e8);
-  --lime: #ddff00; --mint: #ddff00; --lime-soft: #f4ffb3; --lime-text: #4d6a00; --lime-ink: #1e1e1e;
-  --orange: #d4461a; --orange-soft: #ffe3d9;
-  --ok: #1d8a5b; --ok-soft: #dcf1e6; --warn: #c2410c; --warn-soft: #ffe3d9; --bad: #d1433a; --bad-soft: #fbe3e1;
-  --display: "UI Display", "Outfit", system-ui, sans-serif;
-  --r-sm: 12px; --r: 18px; --r-lg: 24px; --r-xl: 28px;
-  --shadow: 0 1px 2px rgba(30, 30, 30, .04);
-  --shadow-lg: 0 30px 70px -28px rgba(30, 30, 30, .35);
-  --glow: 0 0 0 1px var(--violet-line);
-  --logo: #6037d7; --nav-on-bg: #1e1e1e; --nav-on-fg: #ffffff; --hero-bg: #ddff00; --hero-fg: #1e1e1e; --hero-muted: #4a5500;
-  --chart-muted: #d6d2c9; --good-fill: #b5d300;
+  --bg: #f3f4f8; --s1: #ffffff; --panel: #ffffff; --s2: #f7f8fb; --s3: #eef0f5; --s4: #e3e6ee; --inset: #f7f8fb; --glass: #ffffff;
+  --line: #e6e8ef; --line-2: #d9dce6; --line-3: #b4b8c8;
+  --text: #15161c; --text-2: #434756; --text-3: #6f7385;
+  --ink: #15161c; --ink-rgb: 21 22 28;
+  --accent: #6037d7; --accent-2: #4b25c2; --accent-fg: #ffffff; --accent-soft: #efebfd; --accent-line: #d4c9f8; --accent-rgb: 96 55 215;
+  --violet: #6037d7; --violet-2: #4b25c2; --violet-soft: #efebfd; --violet-line: #d4c9f8; --violet-rgb: 96 55 215;
+  --brand: #6037d7; --cobalt: #6037d7; --cobalt-deep: #4b25c2; --primary: #6037d7; --primary-rgb: 96 55 215;
+  --grad: linear-gradient(135deg, #6f47ec, #4b25c2);
+  --lime: #6037d7; --mint: #6037d7; --lime-soft: #efebfd; --lime-text: #4b25c2; --lime-ink: #ffffff;
+  --orange: #d4461a; --orange-soft: #ffe6dc;
+  --ok: #138a63; --ok-soft: #dcf3e9; --warn: #c2410c; --warn-soft: #ffe8dc; --bad: #d13a4a; --bad-soft: #fde6e8;
+  --display: "Bricolage Grotesque", "UI Display", system-ui, sans-serif;
+  --r-sm: 10px; --r: 14px; --r-lg: 20px; --r-xl: 26px;
+  --shadow: 0 1px 2px rgba(21, 22, 28, .04), 0 8px 24px -16px rgba(21, 22, 28, .14);
+  --shadow-hover: 0 2px 4px rgba(21, 22, 28, .05), 0 16px 32px -18px rgba(21, 22, 28, .22);
+  --shadow-lg: 0 30px 70px -28px rgba(21, 22, 28, .35);
+  --glow: 0 0 0 1px var(--accent-line);
+  --logo: #6037d7; --nav-on-bg: #6037d7; --nav-on-fg: #ffffff;
+  --hero-bg: linear-gradient(140deg, #7050ee 0%, #6037d7 45%, #4422b5 100%); --hero-fg: #ffffff; --hero-muted: rgba(255, 255, 255, .76);
+  --chart-muted: #d9dce6; --good-fill: #6037d7; --chart-mid: #ab98f3;
+  --ease: cubic-bezier(.2, .8, .2, 1); --ease-spring: cubic-bezier(.3, 1.3, .5, 1);
   /* stage colours */
-  --st-draft: #8a877f; --st-needs: #ff5a26; --st-script: #685bc7; --st-review: #c9a227; --st-changes: #d1433a;
-  --st-ready: #8aa000; --st-prod: #4a7fd1; --st-ireview: #a99fe6; --st-done: #1d8a5b;
-  --side-w: 248px;
+  --st-draft: #8b8fa0; --st-needs: #e8590c; --st-script: #6037d7; --st-review: #c2850c; --st-changes: #d13a4a;
+  --st-ready: #0e9f8e; --st-prod: #2f6fd6; --st-ireview: #9c86f2; --st-done: #138a63;
+  --side-w: 92px;
 }
 :root.desk-mode[data-theme="dark"] {
-  --bg: #141414; --s1: #1e1e1e; --panel: #1e1e1e; --s2: #252525; --s3: #2a2a29; --s4: #333331; --inset: #191919; --glass: #1e1e1e;
-  --line: #302f2d; --line-2: #3a3937; --line-3: #55534f;
-  --text: #f0eee9; --text-2: #d6d3cc; --text-3: #8f8c85;
-  --ink: #f0eee9; --ink-rgb: 240 238 233;
-  --violet: #8f84e8; --violet-2: #b3a3ff; --violet-soft: rgba(143, 132, 232, .17); --violet-line: rgba(140, 115, 255, .45); --violet-rgb: 143 132 232;
-  --brand: #6f50f0; --cobalt: #6f50f0; --cobalt-deep: #6037d7; --primary: #6f50f0;
-  --lime-soft: rgba(221, 255, 0, .12); --lime-text: #ddff00;
-  --orange: #ff6d3d; --orange-soft: rgba(255, 90, 38, .16);
-  --ok: #5fd99f; --ok-soft: rgba(95, 217, 159, .14); --warn: #ff8a5c; --warn-soft: rgba(255, 138, 92, .14); --bad: #ff7b6e; --bad-soft: rgba(255, 123, 110, .14);
-  --shadow: 0 1px 0 rgba(255, 255, 255, .02) inset;
-  --shadow-lg: 0 34px 80px -30px rgba(0, 0, 0, .8);
-  --logo: #8f84e8; --nav-on-bg: #ddff00; --nav-on-fg: #1e1e1e;
-  --chart-muted: #3a3937; --good-fill: #ddff00;
-  --st-draft: #9a978f; --st-needs: #ff6d3d; --st-script: #8f84e8; --st-review: #e8c34a; --st-changes: #ff7b6e;
-  --st-ready: #ddff00; --st-prod: #7aa8ff; --st-ireview: #c4bcf5; --st-done: #5fd99f;
+  --bg: #0d0e13; --s1: #16171f; --panel: #16171f; --s2: #1a1c25; --s3: #21232e; --s4: #2b2e3b; --inset: #12131a; --glass: #16171f;
+  --line: #262834; --line-2: #31343f; --line-3: #4c5061;
+  --text: #eef0f6; --text-2: #c8cbd7; --text-3: #8b90a4;
+  --ink: #eef0f6; --ink-rgb: 238 240 246;
+  --accent: #7453f6; --accent-2: #8a6eff; --accent-fg: #ffffff; --accent-soft: rgba(138, 110, 255, .16); --accent-line: rgba(138, 110, 255, .45); --accent-rgb: 116 83 246;
+  --violet: #a28cff; --violet-2: #b9a8ff; --violet-soft: rgba(138, 110, 255, .16); --violet-line: rgba(138, 110, 255, .45); --violet-rgb: 162 140 255;
+  --brand: #7453f6; --cobalt: #7453f6; --cobalt-deep: #6037d7; --primary: #7453f6;
+  --lime: #7453f6; --mint: #7453f6; --lime-soft: rgba(138, 110, 255, .14); --lime-text: #b9a8ff;
+  --orange: #ff7a45; --orange-soft: rgba(255, 122, 69, .15);
+  --ok: #4fd1a0; --ok-soft: rgba(79, 209, 160, .14); --warn: #ff9a63; --warn-soft: rgba(255, 154, 99, .14); --bad: #ff7383; --bad-soft: rgba(255, 115, 131, .14);
+  --shadow: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 10px 28px -18px rgba(0, 0, 0, .7);
+  --shadow-hover: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 18px 36px -18px rgba(0, 0, 0, .8);
+  --shadow-lg: 0 34px 80px -30px rgba(0, 0, 0, .85);
+  --logo: #8a6eff; --nav-on-bg: #7453f6; --nav-on-fg: #ffffff;
+  --hero-bg: linear-gradient(140deg, #7c5cff 0%, #6037d7 50%, #3a1d9e 100%);
+  --chart-muted: #31343f; --good-fill: #8a6eff; --chart-mid: #4e3d9e;
+  --st-draft: #9a9fb2; --st-needs: #ff7a45; --st-script: #a28cff; --st-review: #f0b53d; --st-changes: #ff7383;
+  --st-ready: #3fd2c0; --st-prod: #6ea0ff; --st-ireview: #c4b6ff; --st-done: #4fd1a0;
 }
 
 /* flat page, no gradients or glass */
 :root.desk-mode, :root.desk-mode body { background: var(--bg) !important; }
 :root.desk-mode .shell, :root.desk-mode .canvas { background: transparent !important; }
 :root.desk-mode body { color: var(--text); }
-:root.desk-mode :focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
-:where(:root.desk-mode) h1 { font: 600 30px/1.1 var(--display); letter-spacing: -.03em; }
+:root.desk-mode :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:where(:root.desk-mode) h1 { font: 700 32px/1.08 var(--display); letter-spacing: -.035em; }
 :where(:root.desk-mode) h2 { font: 600 17px/1.3 var(--display); letter-spacing: -.01em; }
 :where(:root.desk-mode) h3 { font-family: var(--display); font-weight: 600; }
 :where(:root.desk-mode) .eyebrow { font: 500 13px var(--font); color: var(--text-3); margin-bottom: 6px; }
@@ -58,61 +65,67 @@
 /* surfaces */
 :root.desk-mode :is(.card, .empty, .menu, .modal, .rowcard, .jcard) { background: var(--s1); border: 1px solid var(--line); backdrop-filter: none; box-shadow: var(--shadow); }
 :root.desk-mode .card { border-radius: var(--r-lg); }
-:root.desk-mode .modal { border-radius: var(--r-xl); box-shadow: var(--shadow-lg); }
-:root.desk-mode .menu { border-radius: 18px; box-shadow: var(--shadow-lg); }
+:root.desk-mode .modal { border-radius: var(--r-xl); box-shadow: var(--shadow-lg); animation: dpop .26s var(--ease) both; }
+:root.desk-mode .menu { border-radius: 16px; box-shadow: var(--shadow-lg); transform-origin: top right; animation: dpop .18s var(--ease) both; }
 :root.desk-mode .menu button:hover, :root.desk-mode .menu a:hover { background: var(--s3); }
-:root.desk-mode .overlay { background: rgba(20, 20, 20, .42); backdrop-filter: blur(3px); }
+:root.desk-mode .overlay { background: rgba(13, 14, 19, .38); backdrop-filter: blur(4px); animation: dfade .2s ease both; }
 :root.desk-mode .toast { background: var(--s1); border-color: var(--line); }
-:root.desk-mode .toast.ok .toast-ic { background: var(--lime); color: #1e1e1e; }
+:root.desk-mode .toast.ok .toast-ic { background: var(--accent); color: #fff; }
+:root.desk-mode .toast { animation: dtoast .32s var(--ease-spring) both; }
 :root.desk-mode .empty { border-style: dashed; box-shadow: none; }
 
-/* buttons: pills; primary is the lime "sun" button, as in the Tracker */
-:root.desk-mode .btn { border-radius: 999px; height: 42px; padding: 0 18px; background: var(--s1); border: 1px solid var(--line); color: var(--text); font-weight: 600; font-size: 13.5px; box-shadow: none; }
+/* buttons: rounded rectangles; primary is the mark's blue */
+:root.desk-mode .btn { border-radius: 12px; height: 40px; padding: 0 16px; background: var(--s1); border: 1px solid var(--line); color: var(--text); font-weight: 600; font-size: 13.5px; box-shadow: 0 1px 2px rgba(21, 22, 28, .04);
+  transition: background .18s var(--ease), border-color .18s var(--ease), color .18s, box-shadow .2s var(--ease), transform .12s var(--ease); }
+:root.desk-mode .btn:active:not(:disabled) { transform: scale(.97); }
 :root.desk-mode .btn:hover { background: var(--s3); border-color: var(--line-3); }
-:root.desk-mode .btn.primary { background: var(--lime); border-color: var(--lime); color: #1e1e1e; box-shadow: none; }
+:root.desk-mode .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); box-shadow: 0 1px 2px rgb(var(--accent-rgb) / .3), 0 6px 16px -8px rgb(var(--accent-rgb) / .7); }
 :root.desk-mode .btn.primary::after { display: none; }
-:root.desk-mode .btn.primary:hover { background: #d0f000; border-color: #d0f000; transform: none; box-shadow: none; }
-:root.desk-mode .btn.primary .spinner { border-color: rgba(30, 30, 30, .25); border-top-color: #1e1e1e; }
-:root.desk-mode .btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
+:root.desk-mode .btn.primary:hover { background: var(--accent-2); border-color: var(--accent-2); box-shadow: 0 2px 4px rgb(var(--accent-rgb) / .3), 0 10px 22px -8px rgb(var(--accent-rgb) / .75); }
+:root.desk-mode .btn.primary .spinner { border-color: rgba(255, 255, 255, .3); border-top-color: #fff; }
+:root.desk-mode .btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); box-shadow: none; }
 :root.desk-mode .btn.ghost:hover { background: var(--s3); color: var(--text); }
 :root.desk-mode .btn.secondary { background: var(--s1); }
 :root.desk-mode .btn.danger { background: transparent; color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, transparent); }
 :root.desk-mode .btn.danger:hover { background: var(--bad-soft); }
-:root.desk-mode .btn.sm { height: 34px; padding: 0 14px; font-size: 12.5px; }
-:root.desk-mode .btn.icon { width: 42px; padding: 0; }
-:root.desk-mode .btn.sm.icon { width: 34px; }
-:root.desk-mode .circle-btn { width: 42px; height: 42px; background: var(--s1); border: 1px solid var(--line); color: var(--text); }
+:root.desk-mode .btn.sm { height: 32px; padding: 0 12px; font-size: 12.5px; border-radius: 10px; }
+:root.desk-mode .btn.icon { width: 40px; padding: 0; }
+:root.desk-mode .btn.sm.icon { width: 32px; }
+:root.desk-mode .circle-btn { width: 40px; height: 40px; border-radius: 12px; background: var(--s1); border: 1px solid var(--line); color: var(--text); transition: background .18s, border-color .18s, transform .12s; }
+:root.desk-mode .circle-btn:active { transform: scale(.94); }
+:root.desk-mode .circle-btn svg { transition: transform .4s var(--ease); } :root.desk-mode .circle-btn:hover svg { transform: rotate(-18deg); }
 :root.desk-mode .circle-btn:hover { background: var(--s3); border-color: var(--line-3); }
 
 /* inputs */
 :where(:root.desk-mode) :is(input[type=text], input[type=url], input[type=number], input[type=password], input[type=search], input[type=email], input[type=date], select, textarea) {
-  background-color: var(--inset); border: 1px solid var(--line); border-radius: 14px; color: var(--text); }
+  background-color: var(--s1); border: 1px solid var(--line); border-radius: 12px; color: var(--text); transition: border-color .18s, box-shadow .2s var(--ease), background-color .18s; }
 :where(:root.desk-mode) :is(input, select, textarea):hover { border-color: var(--line-3); }
-:where(:root.desk-mode) :is(input, select, textarea):focus { border-color: var(--violet); box-shadow: 0 0 0 4px var(--violet-soft); background-color: var(--s1); }
-:root.desk-mode input[type=checkbox], :root.desk-mode input[type=radio] { accent-color: var(--violet); }
+:where(:root.desk-mode) :is(input, select, textarea):focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); background-color: var(--s1); }
+:root.desk-mode input[type=checkbox], :root.desk-mode input[type=radio] { accent-color: var(--accent); }
 :root.desk-mode[data-theme="dark"] input[type=date] { color-scheme: dark; }
-:root.desk-mode .search { border-radius: 999px; background: var(--s1); border-color: var(--line); padding: 0 16px; }
-:root.desk-mode .search:focus-within { border-color: var(--violet); box-shadow: 0 0 0 4px var(--violet-soft); }
+:root.desk-mode .search { border-radius: 12px; background: var(--s1); border-color: var(--line); padding: 0 14px; transition: border-color .18s, box-shadow .2s var(--ease); }
+:root.desk-mode .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
 :root.desk-mode .search input, :root.desk-mode .search input:focus, :root.desk-mode .search input:focus-visible { border: 0; outline: none; box-shadow: none; background: transparent; }
 
-/* segmented controls: sunken track, lime when on (Tracker .seg.small) */
-:root.desk-mode :is(.tabs, .seg-mini) { background: var(--s3); border: 1px solid var(--line); border-radius: 999px; padding: 4px; gap: 2px; }
-:root.desk-mode :is(.tabs, .seg-mini) button { border-radius: 999px; color: var(--text-2); font-weight: 500; }
+/* segmented controls: sunken track, the open option is a raised white segment with blue text */
+:root.desk-mode :is(.tabs, .seg-mini) { background: var(--s3); border: 0; border-radius: 12px; padding: 4px; gap: 2px; }
+:root.desk-mode :is(.tabs, .seg-mini) button { border-radius: 9px; color: var(--text-2); font-weight: 500; transition: background .22s var(--ease), color .18s, box-shadow .22s var(--ease); }
 :root.desk-mode :is(.tabs, .seg-mini) button:hover { color: var(--text); background: color-mix(in srgb, var(--s1) 60%, transparent); }
-:root.desk-mode :is(.tabs, .seg-mini) button.on { background: var(--lime); color: #1e1e1e; font-weight: 600; box-shadow: none; }
-:root.desk-mode .tabs button.on .badge { background: #1e1e1e; color: var(--lime); }
+:root.desk-mode :is(.tabs, .seg-mini) button.on { background: var(--s1); color: var(--accent); font-weight: 600; box-shadow: 0 1px 2px rgba(21, 22, 28, .08), 0 2px 8px rgba(21, 22, 28, .05); }
+:root.desk-mode[data-theme="dark"] :is(.tabs, .seg-mini) button.on { background: var(--s4); color: #fff; box-shadow: none; }
+:root.desk-mode .tabs button.on .badge { background: var(--accent); color: #fff; }
 
 /* small pieces */
 :root.desk-mode .chip-meta { background: var(--s2); border-color: var(--line); color: var(--text-2); }
 :root.desk-mode .badge { background: var(--s3); color: var(--text-2); }
-:root.desk-mode .spinner { border-color: rgb(var(--ink-rgb) / .15); border-top-color: var(--violet); }
-:root.desk-mode .banner { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 25%, transparent); border-radius: 18px; }
+:root.desk-mode .spinner { border-color: rgb(var(--ink-rgb) / .15); border-top-color: var(--accent); }
+:root.desk-mode .banner { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 25%, transparent); border-radius: 14px; }
 :root.desk-mode .banner.info { background: var(--violet-soft); border-color: var(--violet-line); }
 :root.desk-mode .banner.ok { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 25%, transparent); }
 :root.desk-mode .banner.bad { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 25%, transparent); }
 :root.desk-mode .sk { background: linear-gradient(90deg, var(--s2) 25%, var(--s3) 37%, var(--s2) 63%); background-size: 400% 100%; }
 
-/* ============ the mark (logo and loader), as in the Tracker */
+/* ============ the mark (logo and loader): the FASTRR two-bar mark, in Brief Desk blue */
 .dmark { display: block; overflow: visible; }
 .dmark .mk-s0 { stop-color: var(--logo, #6037d7); stop-opacity: 0; }
 .dmark .mk-s1 { stop-color: var(--logo, #6037d7); stop-opacity: .55; }
@@ -144,6 +157,17 @@ a:hover > .dmark .lb2 { animation-delay: .06s; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* empty states: a small round icon badge (some icons carry no size of their own and would fill the card) */
-:root.desk-mode .empty .art { width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 50%; background: var(--s3); color: var(--text-2); display: grid; place-items: center; font-size: 0; animation: none; }
+:root.desk-mode .empty .art { width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 16px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-size: 0; animation: none; }
 :root.desk-mode .empty .art svg { width: 24px; height: 24px; }
 :root.desk-mode .empty p, :root.desk-mode .empty { font-size: 14px; }
+
+/* ============ motion: one easing family; pages rise in, overlays pop, everything stills under reduced motion */
+@keyframes dfade { from { opacity: 0; } }
+@keyframes dpop { from { opacity: 0; transform: translateY(-4px) scale(.97); } }
+@keyframes dtoast { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+@keyframes drise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes drow { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+:root.desk-mode .app.desk .page { animation: drise .42s var(--ease) both; }
+@media (prefers-reduced-motion: reduce) {
+  :root.desk-mode *, :root.desk-mode *::before, :root.desk-mode *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

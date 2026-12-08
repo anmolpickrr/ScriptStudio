@@ -31,10 +31,19 @@ A new client link switches the old one off immediately.
 
 ## Look
 
-Brief Desk uses the Creative Ops Tracker's look: its palette (Cloud Dancer background, lime highlight, violet
-accents), Outfit headings, and its animated two-bar mark as the logo, loader and favicon
-(`frontend/public/brief-desk-icon.svg`, `frontend/src/desk/Mark.tsx`). The theme lives in `frontend/src/desk/theme.css`
-and applies only while Brief Desk is open (`html.desk-mode`), so ScriptStudio's own pages keep their look.
+Brief Desk has its own look. It is linked to the FASTRR family only by the two-bar mark: the logo, loader and favicon
+(`frontend/public/brief-desk-icon.svg`, `frontend/src/desk/Mark.tsx`).
+- **Colours:** the mark's blue (#6037D7) is the primary colour, on cool neutral surfaces, in light and dark.
+- **Type:** headings use Bricolage Grotesque (shared with ScriptStudio); text uses Figtree.
+- **Layout on desktop:** an icon rail on the left (logo, New brief, pages, and a link to ScriptStudio) and a header
+  with a search across all orders (press `/` to focus it) and the account menu. Below 1081px there is a slim header and
+  a floating tab bar.
+- **Motion:** the active page highlight slides in the rail, in the tab bar and in the Orders views. Pages rise in,
+  rows fade in, numbers count up, and menus, dialogs and the order preview pop or slide in. All of this is switched off
+  when the system asks for reduced motion.
+
+The theme lives in `frontend/src/desk/theme.css` and applies only while Brief Desk is open (`html.desk-mode`), so
+ScriptStudio's own pages keep their look.
 
 The top of **Orders** has three parts. **Up next** is the one lime card: the order that most urgently needs your step,
 with its next action. Next to it are four numbers, and each one opens its view. **Due this week** lists the next five

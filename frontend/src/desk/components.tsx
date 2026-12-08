@@ -1,14 +1,56 @@
-import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, ReactNode, RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon, Modal, Spinner, timeAgo, useToast } from "../components/ui";
 import {
   Catalog, Comment, CType, desk, Field, fmtDate, isEmpty, missingOf, Option, OPTION_LABEL, Project, Scene, Slot, slotStage,
   Summary, visibleField, optionsFor, fixDependents,
 } from "./api";
 
+/** A sliding highlight: measures the element matching `sel` inside `box` and returns the style that moves an
+ *  absolutely placed indicator onto it. Re-measures when deps change and when the box resizes. */
+export function useIndicator(box: RefObject<HTMLElement | null>, sel: string, deps: unknown[]): CSSProperties {
+  const [st, setSt] = useState<CSSProperties>({ opacity: 0 });
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const place = () => {
+      const t = el.querySelector<HTMLElement>(sel);
+      if (!t) { setSt((s) => ({ ...s, opacity: 0 })); return; }
+      const b = el.getBoundingClientRect(), r = t.getBoundingClientRect();
+      setSt({ opacity: 1, width: r.width, height: r.height, transform: `translate(${r.left - b.left + el.scrollLeft}px, ${r.top - b.top + el.scrollTop}px)`,
+        transition: first.current ? "none" : undefined });
+      first.current = false;
+    };
+    place();
+    const ro = new ResizeObserver(place); ro.observe(el);
+    return () => ro.disconnect();
+  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  return st;
+}
+
+/** Counts up to n on first show and eases between later values. Honours reduced motion. */
+export function useCountUp(n: number, ms = 650): number {
+  const [v, setV] = useState(0);
+  const from = useRef(0);
+  useEffect(() => {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { setV(n); from.current = n; return; }
+    const a = from.current, t0 = performance.now();
+    let raf = 0;
+    const tick = (t: number) => {
+      const p = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - p, 3);
+      setV(Math.round(a + (n - a) * e));
+      if (p < 1) raf = requestAnimationFrame(tick); else from.current = n;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); from.current = n; };
+  }, [n, ms]);
+  return v;
+}
+
 export const typeOf = (cat: Catalog, id: string) => cat.types.find((t) => t.id === id)!;
 
 /** Round initials, coloured from the name so the same client or person always gets the same colour. */
-const AV_COLORS = ["#685bc7", "#ff5a26", "#8aa000", "#2f8f83", "#c9a227", "#b84a8f", "#4a7fd1", "#a99fe6", "#ffa27f", "#5a5852"];
+const AV_COLORS = ["#6037d7", "#e8590c", "#0e9f8e", "#2f6fd6", "#c2850c", "#b8408f", "#5b6478", "#8f6cf0", "#d9485f", "#3f8f4f"];
 export function Avatar({ name, small, person }: { name: string; small?: boolean; person?: boolean }) {
   const words = (name || "?").trim().split(/\s+/);
   const ini = (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : words[0][1] || "")).toUpperCase();
