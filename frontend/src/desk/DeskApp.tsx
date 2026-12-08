@@ -107,7 +107,16 @@ function Shell() {
   const nav = useNavigate();
   const railRef = useRef<HTMLElement>(null);
   const tabRef = useRef<HTMLElement>(null);
-  const railInd = useIndicator(railRef, "a.active .drail-ic", [loc.pathname]);
+  const [mini, setMiniState] = useState(() => {
+    const v = localStorage.getItem("desk:rail");
+    return v ? v === "mini" : window.innerWidth < 1320;
+  });
+  useEffect(() => {
+    document.documentElement.classList.toggle("desk-rail-mini", side && mini);
+    return () => document.documentElement.classList.remove("desk-rail-mini");
+  }, [side, mini]);
+  const setMini = (v: boolean) => { setMiniState(v); localStorage.setItem("desk:rail", v ? "mini" : "full"); };
+  const railInd = useIndicator(railRef, "a.active", [loc.pathname, mini]);
   const tabInd = useIndicator(tabRef, "a.active", [loc.pathname]);
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -139,30 +148,32 @@ function Shell() {
   );
   const newBrief = can(me, "briefs");
   return (
-    <div className={`app shell desk ${side ? "has-side" : ""}`}>
+    <div className={`app shell desk ${side ? "has-side" : ""} ${side && mini ? "rail-mini" : ""}`}>
       {side && (
-        <aside className="drail" aria-label="Brief Desk">
-          <NavLink className="drail-logo" to="/desk" aria-label="Brief Desk home"><Mark className="drail-mark" /></NavLink>
-          {newBrief && <NavLink to="/desk/briefs/new" className="drail-new" aria-label="New brief" title="New brief"><Icon.plus /></NavLink>}
+        <aside className={`drail ${mini ? "mini" : ""}`} aria-label="Brief Desk">
+          <div className="drail-top">
+            <NavLink className="drail-logo" to="/desk" aria-label="Brief Desk home"><Mark className="drail-mark" /></NavLink>
+            <button className="drail-toggle" onClick={() => setMini(!mini)} aria-label={mini ? "Expand the sidebar" : "Collapse the sidebar"} aria-expanded={!mini} title={mini ? "Expand" : "Collapse"}><Icon.back /></button>
+          </div>
+          {newBrief && <NavLink to="/desk/briefs/new" className="drail-new" title="New brief"><Icon.plus /><span className="drail-l">New brief</span></NavLink>}
           <nav className="drail-nav" ref={railRef}>
             <span className="drail-ind" style={railInd} aria-hidden />
-            {groups.map(([label, items], gi) => {
-              return (
-                <div key={label} className="drail-group" role="group" aria-label={label || undefined}>
-                  {gi > 0 && <span className="drail-sep" aria-hidden />}
-                  {items.map((n) => (
-                    <NavLink key={n.to} to={n.to} end={n.end} className="drail-item" title={n.label}>
-                      <span className="drail-ic">{n.icon}{n.badge ? <i className="drail-badge">{n.badge > 99 ? "99+" : n.badge}</i> : null}</span>
-                      <span className="drail-l">{n.short || n.label}</span>
-                    </NavLink>
-                  ))}
-                </div>
-              );
-            })}
+            {groups.map(([label, items]) => (
+              <div key={label} className="drail-group" role="group" aria-label={label || undefined}>
+                {label && <span className="drail-label">{label}</span>}
+                {items.map((n) => (
+                  <NavLink key={n.to} to={n.to} end={n.end} className="drail-item" title={mini ? n.label : undefined}>
+                    <span className="drail-ic">{n.icon}</span>
+                    <span className="drail-l">{n.label}</span>
+                    {n.badge ? <i className="drail-badge">{n.badge > 99 ? "99+" : n.badge}</i> : null}
+                  </NavLink>
+                ))}
+              </div>
+            ))}
           </nav>
           <div className="drail-foot">
             <a className="drail-item" href={`${import.meta.env.BASE_URL}`} title="Open ScriptStudio, the AI script writer">
-              <span className="drail-ic"><Icon.spark /></span><span className="drail-l">Studio</span>
+              <span className="drail-ic"><Icon.spark /></span><span className="drail-l">ScriptStudio</span>
             </a>
           </div>
         </aside>
@@ -176,6 +187,7 @@ function Shell() {
           </form>
           <div className="dtop-tools">
             <ThemeButton />
+            <span className="dtop-div" aria-hidden />
             {chip}
           </div>
         </header>

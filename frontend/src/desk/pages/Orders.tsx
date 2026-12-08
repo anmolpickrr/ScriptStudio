@@ -142,10 +142,11 @@ export default function Orders({ preset }: { preset?: "my" }) {
         </div>
       </div>
 
-      {preset !== "my" && <Overview catalog={catalog} role={me.role} qs={kpiQs} kpi={kpi} view={view.id} tick={tick} onPeek={setPeek}
+      {preset !== "my" && <Overview canBrief={can(me, "briefs")} catalog={catalog} role={me.role} qs={kpiQs} kpi={kpi} view={view.id} tick={tick} onPeek={setPeek}
         onView={(id) => set({ view: id === "all" || id === view.id ? "" : id, stage: "" })} onWeek={() => set({ view: "", stage: "", due: "week", sort: "due", dir: "asc" })} />}
 
-      <div className="oviews">
+      <section className="olist" aria-label="Order list">
+      <div className="olist-bar">
         <div className="oseg" role="tablist" aria-label="Views" ref={segRef}>
           <span className="oseg-ind" style={segInd} aria-hidden />
           {views.map((v) => <button key={v.id} role="tab" aria-selected={view.id === v.id && !stage} className={view.id === v.id && !stage ? "on" : ""} onClick={() => set({ view: v.id === "all" ? "" : v.id, stage: "" })}>{v.label}</button>)}
@@ -164,7 +165,7 @@ export default function Orders({ preset }: { preset?: "my" }) {
       </div>
 
       {err ? <Empty title="Couldn't load orders">{err} <button className="btn sm" onClick={reload}>Try again</button></Empty> : (
-        <div className={`card otable ${loading ? "busy" : ""}`} aria-busy={loading}>
+        <div className={`otable ${loading ? "busy" : ""}`} aria-busy={loading}>
           <div className="oh" role="row">
             <span className="ock"><input type="checkbox" aria-label="Select all on this page" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(items.map((r) => r.id)))} /></span>
             {(["title", "stage"] as const).map((k) => <SortHead key={k} k={k} sort={sort} dir={dir} onSort={sortBy} className={k === "title" ? "oc-title" : "oc-stage"} />)}
@@ -174,7 +175,7 @@ export default function Orders({ preset }: { preset?: "my" }) {
             <SortHead k="updated" sort={sort} dir={dir} onSort={sortBy} className="oc-upd" />
           </div>
           {!loading && items.length === 0 ? (
-            <div className="oempty">{filtersOn || view.id !== "all" ? <>No orders match. <button className="linkbtn" onClick={() => { setQIn(""); setSp(new URLSearchParams(), { replace: true }); }}>Show all orders</button></>
+            <div className="oempty"><span className="oempty-ic" aria-hidden><Icon.inbox /></span>{filtersOn || view.id !== "all" ? <>No orders match. <button className="linkbtn" onClick={() => { setQIn(""); setSp(new URLSearchParams(), { replace: true }); }}>Show all orders</button></>
               : can(me, "briefs") ? <>No orders yet. <Link to="/desk/briefs/new">Create the first brief</Link></> : "No orders yet."}</div>
           ) : items.map((r, ri) => {
             const t = typeOf(catalog, r.creative_type);
@@ -199,13 +200,17 @@ export default function Orders({ preset }: { preset?: "my" }) {
 
       {data && total > 0 && (
         <div className="opager">
-          <span className="muted small">{((page - 1) * size + 1).toLocaleString("en-IN")}–{Math.min(page * size, total).toLocaleString("en-IN")} of {total.toLocaleString("en-IN")}</span>
+          <span className="opager-range">{((page - 1) * size + 1).toLocaleString("en-IN")}–{Math.min(page * size, total).toLocaleString("en-IN")} of {total.toLocaleString("en-IN")}</span>
           <select value={size} onChange={(e) => set({ size: e.target.value })} aria-label="Rows per page">{[25, 50, 100, 200].map((n) => <option key={n} value={n}>{n} per page</option>)}</select>
-          <button className="btn sm" disabled={page <= 1} onClick={() => set({ page: String(page - 1) })}>Previous</button>
-          <span className="small">Page {page} of {pages.toLocaleString("en-IN")}</span>
-          <button className="btn sm" disabled={page >= pages} onClick={() => set({ page: String(page + 1) })}>Next</button>
+          <nav className="opages" aria-label="Pages">
+            <button className="opg nav" disabled={page <= 1} onClick={() => set({ page: String(page - 1) })} aria-label="Previous page"><Icon.back /></button>
+            {pageList(page, pages).map((n, i) => n === 0 ? <span key={`g${i}`} className="opg gap" aria-hidden>…</span>
+              : <button key={n} className={`opg ${n === page ? "on" : ""}`} aria-current={n === page ? "page" : undefined} onClick={() => set({ page: String(n) })}>{n.toLocaleString("en-IN")}</button>)}
+            <button className="opg nav" disabled={page >= pages} onClick={() => set({ page: String(page + 1) })} aria-label="Next page"><Icon.arrow /></button>
+          </nav>
         </div>
       )}
+      </section>
 
       {sel.size > 0 && <BulkBar ids={[...sel]} kams={kams} onDone={() => { setSel(new Set()); reload(); }} onClear={() => setSel(new Set())} />}
       {peek && <QuickView row={peek} onClose={() => setPeek(null)} onChanged={reload} />}
@@ -234,8 +239,8 @@ function dueLabel(d: string): { text: string; late: boolean } {
 type Kpi = { counts: OrderPage["counts"]; overdue: number };
 
 /** The top of Orders: the one order to open next, four numbers that open their views, and what's due this week. */
-function Overview({ catalog, role, qs, kpi, view, onView, onPeek, onWeek, tick }: {
-  catalog: { types: { id: string; label: string }[] }; role: string; qs: string; kpi: Kpi | null; view: string; onView: (id: string) => void; onPeek: (r: OrderRow) => void; onWeek: () => void; tick: number;
+function Overview({ canBrief, catalog, role, qs, kpi, view, onView, onPeek, onWeek, tick }: {
+  canBrief: boolean; catalog: { types: { id: string; label: string }[] }; role: string; qs: string; kpi: Kpi | null; view: string; onView: (id: string) => void; onPeek: (r: OrderRow) => void; onWeek: () => void; tick: number;
 }) {
   const [next, setNext] = useState<{ row: OrderRow | null; total: number } | null>(null);
   const [week, setWeek] = useState<{ items: OrderRow[]; total: number } | null>(null);
@@ -266,10 +271,18 @@ function Overview({ catalog, role, qs, kpi, view, onView, onPeek, onWeek, tick }
         <div className="onext-top"><span>Up next</span>{next && next.total > 1 && <span className="onext-count">{next.total.toLocaleString("en-IN")} waiting</span>}</div>
         {!next ? <div className="onext-body"><span className="oskel" style={{ height: 28, width: "70%" }} /><span className="oskel" style={{ height: 16, width: "45%" }} /></div>
           : !r ? (
-            <div className="onext-body">
-              <h2>Nothing is waiting on you.</h2>
-              <p>New work shows up here the moment it reaches your step.</p>
-            </div>
+            <>
+              <div className="onext-body onext-clear">
+                <span className="onext-ok" aria-hidden><Icon.check /></span>
+                <h2>Nothing is waiting on you.</h2>
+                <p>New work shows up here the moment it reaches your step.</p>
+              </div>
+              <div className="onext-foot">
+                <span className="grow" />
+                <button className="btn onext-ghost" onClick={() => onView("all")}>See all orders</button>
+                {canBrief && <Link className="btn onext-go" to="/desk/briefs/new"><Icon.plus /> New brief</Link>}
+              </div>
+            </>
           ) : (
             <>
               <div className="onext-body">
@@ -318,6 +331,16 @@ function Overview({ catalog, role, qs, kpi, view, onView, onPeek, onWeek, tick }
       </section>
     </div>
   );
+}
+
+/** Page numbers to show: first, last, and two either side of the current one; 0 marks a gap. */
+function pageList(p: number, n: number): number[] {
+  const out: number[] = [];
+  for (let i = 1; i <= n; i++) {
+    if (i === 1 || i === n || Math.abs(i - p) <= 1 || (p <= 3 && i <= 4) || (p >= n - 2 && i >= n - 3)) out.push(i);
+    else if (out[out.length - 1] !== 0) out.push(0);
+  }
+  return out;
 }
 
 function CountUp({ n }: { n: number }) {

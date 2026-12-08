@@ -28,6 +28,11 @@
   --st-draft: #8b8fa0; --st-needs: #e8590c; --st-script: #6037d7; --st-review: #c2850c; --st-changes: #d13a4a;
   --st-ready: #0e9f8e; --st-prod: #2f6fd6; --st-ireview: #9c86f2; --st-done: #138a63;
   --side-w: 92px;
+  --glass-bg: rgba(255, 255, 255, .66); --glass-chip: rgba(21, 22, 28, .045); --glass-line: rgba(255, 255, 255, .9);
+  --glass-shadow: 0 1px 0 rgba(255, 255, 255, .7) inset, 0 0 0 1px rgba(21, 22, 28, .05), 0 12px 32px -18px rgba(30, 32, 60, .22);
+  --page-paint: radial-gradient(1100px 620px at 88% -12%, rgba(96, 55, 215, .13), transparent 62%),
+    radial-gradient(900px 600px at -8% 104%, rgba(14, 159, 142, .10), transparent 60%),
+    radial-gradient(700px 500px at 45% 55%, rgba(255, 170, 190, .07), transparent 65%), #eef0f6;
 }
 :root.desk-mode[data-theme="dark"] {
   --bg: #0d0e13; --s1: #16171f; --panel: #16171f; --s2: #1a1c25; --s3: #21232e; --s4: #2b2e3b; --inset: #12131a; --glass: #16171f;
@@ -48,10 +53,15 @@
   --chart-muted: #31343f; --good-fill: #8a6eff; --chart-mid: #4e3d9e;
   --st-draft: #9a9fb2; --st-needs: #ff7a45; --st-script: #a28cff; --st-review: #f0b53d; --st-changes: #ff7383;
   --st-ready: #3fd2c0; --st-prod: #6ea0ff; --st-ireview: #c4b6ff; --st-done: #4fd1a0;
+  --glass-bg: rgba(26, 27, 37, .62); --glass-chip: rgba(255, 255, 255, .06); --glass-line: rgba(255, 255, 255, .075);
+  --glass-shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 16px 40px -22px rgba(0, 0, 0, .9);
+  --page-paint: radial-gradient(1000px 560px at 78% -14%, rgba(116, 83, 246, .22), transparent 62%),
+    radial-gradient(800px 520px at -6% 108%, rgba(63, 210, 192, .07), transparent 60%), #0b0c11;
 }
 
 /* flat page, no gradients or glass */
-:root.desk-mode, :root.desk-mode body { background: var(--bg) !important; }
+:root.desk-mode { background: var(--bg) !important; }
+:root.desk-mode body { background: var(--page-paint) !important; background-attachment: fixed !important; min-height: 100vh; }
 :root.desk-mode .shell, :root.desk-mode .canvas { background: transparent !important; }
 :root.desk-mode body { color: var(--text); }
 :root.desk-mode :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -63,7 +73,8 @@
 :root.desk-mode .page-head p { margin-top: 6px; color: var(--text-3); font-size: 13.5px; }
 
 /* surfaces */
-:root.desk-mode :is(.card, .empty, .menu, .modal, .rowcard, .jcard) { background: var(--s1); border: 1px solid var(--line); backdrop-filter: none; box-shadow: var(--shadow); }
+:root.desk-mode :is(.card, .empty, .rowcard, .jcard) { background: var(--glass-bg); border: 1px solid var(--glass-line); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); box-shadow: var(--glass-shadow); }
+:root.desk-mode :is(.menu, .modal) { background: var(--s1); border: 1px solid var(--line); backdrop-filter: none; box-shadow: var(--shadow-lg); }
 :root.desk-mode .card { border-radius: var(--r-lg); }
 :root.desk-mode .modal { border-radius: var(--r-xl); box-shadow: var(--shadow-lg); animation: dpop .26s var(--ease) both; }
 :root.desk-mode .menu { border-radius: 16px; box-shadow: var(--shadow-lg); transform-origin: top right; animation: dpop .18s var(--ease) both; }
