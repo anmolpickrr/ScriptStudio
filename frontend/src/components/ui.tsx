@@ -213,6 +213,7 @@ export const Icon = {
   plug: () => <svg viewBox="0 0 24 24" {...P} width="16" height="16"><path d="M9 7V3M15 7V3M6 7h12v4a6 6 0 0 1-12 0zM12 17v4" /></svg>,
   refine: () => <svg viewBox="0 0 24 24" {...P} width="16" height="16"><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M14 20h6" /></svg>,
   upload: () => <svg viewBox="0 0 24 24" {...P} width="16" height="16"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>,
+  mic: () => <svg viewBox="0 0 24 24" {...P} width="16" height="16"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>,
   search: () => <svg viewBox="0 0 24 24" {...P} width="16" height="16"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>,
   back: () => <svg viewBox="0 0 24 24" {...P} width="16" height="16"><path d="M15 18l-6-6 6-6" /></svg>,
   board: () => <svg viewBox="0 0 24 24" {...P} width="16" height="16"><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="10" rx="1.5" /><rect x="17" y="4" width="4" height="13" rx="1.5" /></svg>,

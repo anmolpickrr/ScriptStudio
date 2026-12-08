@@ -41,13 +41,17 @@ export const desk = {
 };
 
 // ------------------------------------------------------------------ types
-export type Role = "admin" | "kam" | "client";
-export interface Me { id: string; name: string; role: Role; email: string; client_id: string }
+export type Role = "admin" | "kam" | "writer" | "production" | "client";
+export type Perm = "people" | "clients" | "briefs" | "scripts" | "production";
+export interface Me { id: string; name: string; role: Role; email: string; client_id: string; perms?: Perm[]; owner?: boolean }
+/** What the signed-in person may do. The server enforces the same rules. */
+export const can = (me: Me, p: Perm) => (me.perms || []).includes(p);
 
 export type FieldType = "text" | "textarea" | "url" | "urls" | "select" | "multi" | "number" | "date" | "toggle" | "checklist";
 export interface Field {
   key: string; label: string; type: FieldType; required: boolean; section: string; options?: string[];
   help?: string; placeholder?: string; asset?: boolean; min?: number; max?: number; show_if?: Record<string, string[]>;
+  audio?: boolean; default?: string;
 }
 export interface Tier { id: string; label: string; max_sec?: number; script_approval?: boolean; hooks?: number; revisions?: number; tat?: string }
 export interface CType { id: string; label: string; short: string; kind: string; unit: string; scene_label: string; desc: string; tiers: Tier[]; fields: Field[] }
@@ -77,11 +81,17 @@ export interface Project {
   client_name?: string; kam_name?: string; client?: Client;
 }
 export interface Client { id: string; name: string; website?: string; category?: string; contact_name?: string; contact_email?: string; contact_phone?: string; notes?: string; has_link?: boolean; created_at?: string }
-export interface DeskUser { id: string; name: string; email: string; role: Role; active: boolean; created_at: string }
+export interface DeskUser { id: string; name: string; email: string; role: Role; active: boolean; created_at: string; perms?: Perm[]; owner?: boolean; invited?: boolean; invite_key?: string }
 export interface TeamMember { id: string; name: string; skill: string; active: boolean }
 
 // ------------------------------------------------------------------ labels
-export const ROLE_LABEL: Record<Role, string> = { admin: "Creative admin", kam: "Account manager", client: "Client" };
+export const ROLE_LABEL: Record<Role, string> = { admin: "Admin", kam: "Account manager", writer: "Content writer", production: "Production", client: "Client" };
+export const ROLE_HELP: Record<Exclude<Role, "client">, string> = {
+  admin: "Everything, including people and permissions.",
+  kam: "Adds clients, writes and duplicates briefs, follows approvals.",
+  writer: "Writes script options and sends them to clients.",
+  production: "Runs the production board and delivers files.",
+};
 export const PROJECT_LABEL: Record<ProjectStatus, string> = { draft: "Draft", submitted: "Submitted", needs_info: "Needs details", active: "In progress", delivered: "Delivered" };
 export const SLOT_LABEL: Record<SlotStatus, string> = { scripting: "Scripting", client_review: "Pending approval", changes_requested: "Revisions required", approved: "Approved" };
 export const PROD_LABEL: Record<ProdStatus, string> = { ready: "Ready for production", assigned: "Assigned", in_progress: "In production", internal_review: "Internal review", delivered: "Delivered" };
@@ -111,5 +121,6 @@ export function isEmpty(v: unknown) {
   return false;
 }
 export function missingOf(t: CType, brief: Record<string, unknown>) {
-  return t.fields.filter((f) => f.required && visibleField(f, brief) && (f.type === "toggle" ? brief[f.key] === undefined || brief[f.key] === null : isEmpty(brief[f.key])));
+  return t.fields.filter((f) => f.required && visibleField(f, brief) && !(f.audio && brief[`${f.key}_audio`])
+    && (f.type === "toggle" ? brief[f.key] === undefined || brief[f.key] === null : isEmpty(brief[f.key])));
 }

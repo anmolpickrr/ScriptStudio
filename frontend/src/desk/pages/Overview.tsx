@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { greetingIST, Icon, PageSkeleton, timeAgo } from "../../components/ui";
-import { desk, fmtDate, overdue, Project, PROJECT_LABEL } from "../api";
+import { can, desk, fmtDate, overdue, Project, PROJECT_LABEL, ROLE_LABEL } from "../api";
 import { useDesk } from "../DeskApp";
 import { Empty, Pill, StageBar, Stat, typeOf } from "../components";
 
@@ -41,12 +41,12 @@ export default function Overview() {
     <>
       <div className="page-head">
         <div className="grow">
-          <div className="eyebrow">{me.role === "admin" ? "Creative admin" : "Account manager"}</div>
+          <div className="eyebrow">{ROLE_LABEL[me.role]}</div>
           <h1>{greetingIST()}, {me.name.split(" ")[0]}</h1>
-          <p>{me.role === "admin" ? "New briefs, scripts waiting on clients, and work that's ready for your team." : "Your briefs, what clients still need to send, and where each script stands."}</p>
+          <p>{me.role === "admin" ? "New briefs, scripts waiting on clients, and work that's ready for your team." : me.role === "writer" ? "Briefs waiting for scripts, and the revisions clients have asked for." : me.role === "production" ? "Approved scripts ready to produce, and what's in progress." : "Your briefs, what clients still need to send, and where each script stands."}</p>
         </div>
         <div className="row">
-          {me.role === "admin" && <Link className="btn" to="/desk/production"><Icon.board /> Production{ready ? <span className="badge count">{ready}</span> : null}</Link>}
+          {(can(me, "production") || can(me, "scripts")) && <Link className="btn" to="/desk/production"><Icon.board /> Production{ready ? <span className="badge count">{ready}</span> : null}</Link>}
         </div>
       </div>
 
@@ -84,7 +84,7 @@ export default function Overview() {
             return (
               <button key={p.id} className="dpr" role="row" onClick={() => nav(`/desk/p/${p.id}`)}>
                 <span className="pr-main"><b>{p.client_name}</b><small>{p.title}{p.kam_name ? ` · ${p.kam_name}` : ""}</small></span>
-                <span><span className="chip-meta">{p.quantity} × {t.short}</span></span>
+                <span><span className="chip-meta">{p.quantity > 1 ? `${p.quantity} × ` : ""}{t.short}</span></span>
                 <span>{p.status === "draft" ? <Pill k="draft">{s.missing ? `Draft · ${s.missing} to fill` : "Draft · ready to submit"}</Pill>
                   : p.status === "needs_info" ? <Pill k="needs_info">Needs details</Pill>
                   : p.status === "delivered" ? <Pill k="p_delivered">Delivered</Pill>

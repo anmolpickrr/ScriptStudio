@@ -17,7 +17,9 @@ import hmac
 import json
 import secrets
 import threading
+import os
 import time
+import urllib.request
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -33,7 +35,22 @@ router = APIRouter(prefix="/api/desk")
 HEADER = "X-Desk-Token"
 _lock = threading.RLock()
 
-Role = Literal["admin", "kam", "client"]
+Role = Literal["admin", "kam", "writer", "production", "client"]
+TeamRole = Literal["admin", "kam", "writer", "production"]
+# What each team role may do. Everyone on the team can see every project; clients see only their own.
+PERMS: dict[str, list[str]] = {
+    "admin": ["people", "clients", "briefs", "scripts", "production"],
+    "kam": ["clients", "briefs"],
+    "writer": ["scripts"],
+    "production": ["production"],
+    "client": [],
+}
+INVITE_DAYS = 14
+
+
+def owner_email() -> str:
+    """The main admin (DESK_OWNER_EMAIL). Always an admin; only they can change their own account."""
+    return os.environ.get("DESK_OWNER_EMAIL", "anmol.sharma@pickrr.com").strip().lower()
 SLOT_STATES = ("scripting", "client_review", "changes_requested", "approved")
 PROD_STATES = ("ready", "assigned", "in_progress", "internal_review", "delivered")
 PROD_NAMES = {"ready": "Ready for production", "assigned": "Assigned", "in_progress": "In production",
@@ -112,12 +129,24 @@ def require(*roles: str):
     return dep
 
 
-staff = require("admin", "kam")
+def need(perm: str):
+    def dep(a: Actor = Depends(actor)) -> Actor:
+        if perm not in PERMS.get(a.role, []):
+            raise HTTPException(403, "Your role doesn't allow this. Ask an admin if you need access.")
+        return a
+    return dep
+
+
+staff = require("admin", "kam", "writer", "production")
 admin = require("admin")
 
 
 def public_user(u: dict) -> dict:
-    return {k: u.get(k) for k in ("id", "name", "email", "role", "active", "created_at")}
+    out = {k: u.get(k) for k in ("id", "name", "email", "role", "active", "created_at")}
+    out["perms"] = PERMS.get(u.get("role", ""), [])
+    out["owner"] = bool(owner_email()) and u.get("email") == owner_email()
+    out["invited"] = bool(u.get("invite_hash")) and not u.get("pw")
+    return out
 
 
 # ------------------------------------------------------------------ auth endpoints
@@ -218,7 +247,54 @@ def client_link(body: LinkBody):
 
 @router.get("/me")
 def me(a: Actor = Depends(actor)):
-    return a.model_dump()
+    out = a.model_dump()
+    out["perms"] = PERMS.get(a.role, [])
+    out["owner"] = bool(owner_email()) and a.email == owner_email()
+    return out
+
+
+def _new_invite(u: dict) -> str:
+    secret = secrets.token_urlsafe(24)
+    u["invite_hash"] = hashlib.sha256(secret.encode()).hexdigest()
+    u["invite_at"] = time.time()
+    return f"{u['id']}.{secret}"
+
+
+def _invited_user(key: str) -> dict:
+    try:
+        uid, secret = key.split(".", 1)
+    except ValueError:
+        raise HTTPException(401, "This invite link is incomplete. Copy the full link and try again.")
+    u = get_store().get_doc("users", uid)
+    if not u or not u.get("invite_hash") or not u.get("active", True) or \
+            not hmac.compare_digest(hashlib.sha256(secret.encode()).hexdigest(), u["invite_hash"]):
+        raise HTTPException(401, "This invite link no longer works. Ask an admin to send a new one.")
+    if time.time() - u.get("invite_at", 0) > INVITE_DAYS * 86400:
+        raise HTTPException(401, "This invite link has expired. Ask an admin to send a new one.")
+    return u
+
+
+class InviteBody(BaseModel):
+    key: str = Field(min_length=10, max_length=200)
+    password: str = Field(default="", max_length=200)
+
+
+@router.post("/auth/invite/check")
+def check_invite(body: InviteBody):
+    u = _invited_user(body.key)
+    return {"name": u["name"], "email": u["email"], "role": u["role"]}
+
+
+@router.post("/auth/invite")
+def accept_invite(body: InviteBody):
+    """Someone opens their invite (or password reset) link and chooses a password."""
+    _check_new_password(body.password)
+    store = get_store()
+    with _lock:
+        u = _invited_user(body.key)
+        u.update(pw=hash_pw(body.password), pw_version=u.get("pw_version", 0) + 1, invite_hash="", invite_at=0)
+        store.put_doc("users", u["id"], u)
+    return {"token": make_token({"uid": u["id"], "pv": u["pw_version"]}), "user": public_user(u)}
 
 
 # ------------------------------------------------------------------ people: users, team, clients
@@ -226,7 +302,7 @@ def me(a: Actor = Depends(actor)):
 class UserBody(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     email: str = Field(default="", max_length=160)
-    role: Literal["admin", "kam"]
+    role: TeamRole
     password: str = Field(default="", max_length=200)
     active: bool = True
 
@@ -237,21 +313,40 @@ def list_users(a: Actor = Depends(staff)):
 
 
 @router.post("/users")
-def create_user(body: UserBody, a: Actor = Depends(admin)):
-    _check_new_password(body.password)
+def create_user(body: UserBody, a: Actor = Depends(need("people"))):
+    """Adds a team member. Without a password, they get an invite link to choose their own."""
+    if body.password:
+        _check_new_password(body.password)
     store = get_store()
     email = _check_email(body.email)
     with _lock:
         if any(u["email"] == email for u in store.list_docs("users")):
             raise HTTPException(409, "That email already has an account.")
-        u = {"id": new_id("u"), "name": body.name.strip(), "email": email, "role": body.role, "active": True,
-             "pw": hash_pw(body.password), "pw_version": 0, "created_at": utcnow()}
+        u = {"id": new_id("u"), "name": body.name.strip(), "email": email,
+             "role": "admin" if email == owner_email() else body.role, "active": True,
+             "pw": hash_pw(body.password) if body.password else "", "pw_version": 0, "created_at": utcnow()}
+        key = "" if body.password else _new_invite(u)
         store.put_doc("users", u["id"], u)
-    return public_user(u)
+    return {**public_user(u), "invite_key": key}
+
+
+@router.post("/users/{uid}/invite")
+def resend_invite(uid: str, a: Actor = Depends(need("people"))):
+    """A fresh invite link. For someone who already has a password it works as a password-reset link."""
+    store = get_store()
+    with _lock:
+        u = store.get_doc("users", uid)
+        if not u:
+            raise HTTPException(404, "We couldn't find that account.")
+        if u.get("email") == owner_email() and a.email != owner_email():
+            raise HTTPException(403, "Only the main admin can reset the main admin's password.")
+        key = _new_invite(u)
+        store.put_doc("users", uid, u)
+    return {"invite_key": key}
 
 
 @router.put("/users/{uid}")
-def update_user(uid: str, body: UserBody, a: Actor = Depends(admin)):
+def update_user(uid: str, body: UserBody, a: Actor = Depends(need("people"))):
     store = get_store()
     with _lock:
         u = store.get_doc("users", uid)
@@ -259,7 +354,14 @@ def update_user(uid: str, body: UserBody, a: Actor = Depends(admin)):
             raise HTTPException(404, "We couldn't find that account.")
         if uid == a.id and (body.role != "admin" or not body.active):
             raise HTTPException(400, "You can't remove your own admin access. Ask another admin to do it.")
+        if u.get("email") == owner_email():
+            if a.email != owner_email():
+                raise HTTPException(403, "Only the main admin can change the main admin account.")
+            if body.role != "admin" or not body.active:
+                raise HTTPException(400, "The main admin always keeps admin access.")
         email = _check_email(body.email)
+        if u.get("email") == owner_email() and email != owner_email():
+            raise HTTPException(400, "The main admin's email is set on the server (DESK_OWNER_EMAIL), so it can't be changed here.")
         if any(x["email"] == email and x["id"] != uid for x in store.list_docs("users")):
             raise HTTPException(409, "Another account already uses that email.")
         u.update(name=body.name.strip(), email=email, role=body.role, active=body.active)
@@ -278,19 +380,19 @@ class TeamBody(BaseModel):
 
 
 @router.get("/team")
-def list_team(a: Actor = Depends(admin)):
+def list_team(a: Actor = Depends(staff)):
     return sorted(get_store().list_docs("team"), key=lambda t: t["name"].lower())
 
 
 @router.post("/team")
-def add_team(body: TeamBody, a: Actor = Depends(admin)):
+def add_team(body: TeamBody, a: Actor = Depends(need("people"))):
     t = {"id": new_id("t"), **body.model_dump(), "created_at": utcnow()}
     get_store().put_doc("team", t["id"], t)
     return t
 
 
 @router.put("/team/{tid}")
-def update_team(tid: str, body: TeamBody, a: Actor = Depends(admin)):
+def update_team(tid: str, body: TeamBody, a: Actor = Depends(need("people"))):
     store = get_store()
     t = store.get_doc("team", tid)
     if not t:
@@ -321,7 +423,7 @@ def list_clients(a: Actor = Depends(staff)):
 
 
 @router.post("/clients")
-def create_client(body: ClientBody, a: Actor = Depends(staff)):
+def create_client(body: ClientBody, a: Actor = Depends(need("clients"))):
     store = get_store()
     with _lock:
         if any(c["name"].strip().lower() == body.name.strip().lower() and not c.get("archived")
@@ -334,7 +436,7 @@ def create_client(body: ClientBody, a: Actor = Depends(staff)):
 
 
 @router.put("/clients/{cid}")
-def update_client(cid: str, body: ClientBody, a: Actor = Depends(staff)):
+def update_client(cid: str, body: ClientBody, a: Actor = Depends(need("clients"))):
     store = get_store()
     c = store.get_doc("clients", cid)
     if not c:
@@ -345,7 +447,7 @@ def update_client(cid: str, body: ClientBody, a: Actor = Depends(staff)):
 
 
 @router.post("/clients/{cid}/link")
-def make_client_link(cid: str, a: Actor = Depends(staff)):
+def make_client_link(cid: str, a: Actor = Depends(need("clients"))):
     """A new private review link for the client. Any older link (and sessions opened from it) stops working."""
     store = get_store()
     with _lock:
@@ -366,7 +468,7 @@ class ProjectCreate(BaseModel):
     title: str = Field(default="", max_length=160)
     creative_type: str
     tier: str = Field(default="", max_length=40)
-    quantity: int = Field(ge=1, le=100)
+    quantity: int = Field(default=1, ge=1, le=100)
     brief: dict = {}
     due_date: str = Field(default="", max_length=20)
 
@@ -388,6 +490,8 @@ def _clean_brief(ctype: str, brief: dict) -> dict:
         if not fd:
             continue
         t = fd["type"]
+        if t == "select" and isinstance(v, list):
+            v = v[0] if v else ""
         if t in ("urls", "multi", "checklist"):
             v = [str(x).strip()[:600] for x in (v or []) if str(x).strip()][:30] if isinstance(v, list) else []
         elif t == "toggle":
@@ -400,7 +504,18 @@ def _clean_brief(ctype: str, brief: dict) -> dict:
         else:
             v = str(v or "")[:6000]
         out[k] = v
+    for k, fd in known.items():   # voice notes attached to a field (stored as a media id)
+        a = (brief or {}).get(k + "_audio")
+        if fd.get("audio") and isinstance(a, str) and a.startswith("m_"):
+            out[k + "_audio"] = a[:40]
     return out
+
+
+def _set_brief(p: dict, brief: dict) -> None:
+    p["brief"] = catalog.derive(p["creative_type"], p.get("tier", ""), _clean_brief(p["creative_type"], brief))
+    product = (p["brief"].get("product_name") or "").strip()
+    if p.get("auto_title") and product:
+        p["title"] = f"{p.get('client_name_at_create', '')} · {product}".strip(" ·")
 
 
 def _slot(n: int, unit: str) -> dict:
@@ -425,8 +540,8 @@ def _load(pid: str) -> dict:
 def _can_see(a: Actor, p: dict) -> bool:
     if a.role == "admin":
         return True
-    if a.role == "kam":
-        return True  # KAMs see every project (handovers, cover); edits are limited to drafts and their own
+    if a.role != "client":
+        return True  # the whole team sees every project (handovers, cover); edit rights depend on the role
     return p["client_id"] == a.client_id and p["status"] != "draft"
 
 
@@ -486,7 +601,7 @@ def list_projects(a: Actor = Depends(actor)):
 
 
 @router.post("/projects")
-def create_project(body: ProjectCreate, a: Actor = Depends(staff)):
+def create_project(body: ProjectCreate, a: Actor = Depends(need("briefs"))):
     if body.creative_type not in catalog.TYPES:
         raise HTTPException(422, "Choose a creative type.")
     store = get_store()
@@ -494,13 +609,14 @@ def create_project(body: ProjectCreate, a: Actor = Depends(staff)):
     if not c:
         raise HTTPException(404, "We couldn't find that client.")
     t = catalog.TYPES[body.creative_type]
-    brief = {**t.get("defaults", {}), **_clean_brief(body.creative_type, body.brief)}
+    tier = body.tier if any(x["id"] == body.tier for x in t["tiers"]) else (t["tiers"][0]["id"] if t["tiers"] else "")
+    start = {**catalog.defaults(body.creative_type), "approver": c.get("contact_name", ""), **(body.brief or {})}
     p = {"id": new_id("p"), "client_id": c["id"], "kam_id": a.id, "creative_type": body.creative_type,
-         "tier": body.tier, "quantity": body.quantity,
-         "title": body.title.strip() or f"{c['name']} · {body.quantity} × {t['short']}",
-         "brief": _clean_brief(body.creative_type, brief), "status": "draft", "info_request": "",
+         "tier": tier, "quantity": body.quantity, "auto_title": not body.title.strip(), "client_name_at_create": c["name"],
+         "title": body.title.strip() or f"{c['name']} · {t['short']}", "status": "draft", "info_request": "",
          "due_date": body.due_date, "slots": [], "comments": [], "activity": [],
          "created_at": utcnow(), "updated_at": utcnow(), "submitted_at": ""}
+    _set_brief(p, start)
     _log(p, a, "created the project", client_visible=False)
     store.put_doc("projects", p["id"], p)
     return view(p, a)
@@ -522,23 +638,25 @@ def get_project(pid: str, a: Actor = Depends(actor)):
 
 
 @router.put("/projects/{pid}")
-def update_project(pid: str, body: ProjectUpdate, a: Actor = Depends(staff)):
+def update_project(pid: str, body: ProjectUpdate, a: Actor = Depends(need("briefs"))):
     store = get_store()
     with _lock:
         p = _load(pid)
+        if body.tier is not None:
+            p["tier"] = body.tier
+            _set_brief(p, p["brief"])
+        if body.title is not None and body.title.strip() and body.title.strip() != p["title"]:
+            p["title"] = body.title.strip()
+            p["auto_title"] = False
         if body.brief is not None:
             before = p["brief"]
-            p["brief"] = _clean_brief(p["creative_type"], {**before, **body.brief})
+            _set_brief(p, {**before, **body.brief})
             if p["status"] not in ("draft",):
                 changed = [fd["label"] for fd in catalog.type_fields(p["creative_type"])
                            if before.get(fd["key"]) != p["brief"].get(fd["key"])]
                 if changed:
                     _log(p, a, "updated the brief: " + ", ".join(changed[:6]) + (f" and {len(changed) - 6} more" if len(changed) > 6 else ""),
                          client_visible=False)
-        if body.title is not None:
-            p["title"] = body.title.strip() or p["title"]
-        if body.tier is not None:
-            p["tier"] = body.tier
         if body.due_date is not None:
             p["due_date"] = body.due_date
         if body.kam_id is not None and a.role == "admin":
@@ -562,7 +680,7 @@ def update_project(pid: str, body: ProjectUpdate, a: Actor = Depends(staff)):
 
 
 @router.post("/projects/{pid}/submit")
-def submit_project(pid: str, a: Actor = Depends(staff)):
+def submit_project(pid: str, a: Actor = Depends(need("briefs"))):
     store = get_store()
     with _lock:
         p = _load(pid)
@@ -589,7 +707,7 @@ class NoteBody(BaseModel):
 
 
 @router.post("/projects/{pid}/request-info")
-def request_info(pid: str, body: NoteBody, a: Actor = Depends(admin)):
+def request_info(pid: str, body: NoteBody, a: Actor = Depends(need("scripts"))):
     """Creative team sends a brief back to the KAM because something is missing or unclear."""
     store = get_store()
     with _lock:
@@ -604,15 +722,116 @@ def request_info(pid: str, body: NoteBody, a: Actor = Depends(admin)):
 
 
 @router.delete("/projects/{pid}")
-def delete_project(pid: str, a: Actor = Depends(staff)):
+def delete_project(pid: str, a: Actor = Depends(need("briefs"))):
     store = get_store()
     with _lock:
         p = _load(pid)
-        if a.role == "kam" and (p["status"] != "draft" or p.get("kam_id") != a.id):
+        if a.role != "admin" and (p["status"] != "draft" or p.get("kam_id") != a.id):
             raise HTTPException(403, "You can only delete your own briefs that haven't been submitted. Ask an admin to delete this one.")
         p["deleted"] = True
         store.put_doc("projects", pid, p)
     return {"ok": True}
+
+
+class DuplicateBody(BaseModel):
+    copies: int = Field(default=1, ge=1, le=20)
+
+
+@router.post("/projects/{pid}/duplicate")
+def duplicate_project(pid: str, body: DuplicateBody, a: Actor = Depends(need("briefs"))):
+    """Copies a brief as new drafts, so similar requirements only need their few differences edited."""
+    store = get_store()
+    with _lock:
+        src = _load(pid)
+        made = []
+        for _ in range(body.copies):
+            p = {k: json.loads(json.dumps(src[k])) for k in ("client_id", "creative_type", "tier", "quantity", "brief",
+                                                               "due_date", "client_name_at_create") if k in src}
+            p.update(id=new_id("p"), kam_id=a.id, title=f"{src['title']} (copy)", auto_title=False, status="draft",
+                     info_request="", slots=[], comments=[], activity=[], created_at=utcnow(), updated_at=utcnow(),
+                     submitted_at="", duplicated_from=src["id"])
+            _log(p, a, f"created this brief as a copy of {src['title']}", client_visible=False)
+            store.put_doc("projects", p["id"], p)
+            made.append({"id": p["id"], "title": p["title"]})
+    return made
+
+
+# ------------------------------------------------------------------ voice notes (pronunciation, rough ideas)
+
+class MediaBody(BaseModel):
+    data: str = Field(min_length=20, max_length=4_000_000)   # data:audio/...;base64,...  (about 3 MB)
+
+
+@router.post("/media")
+def upload_media(body: MediaBody, a: Actor = Depends(staff)):
+    if not body.data.startswith("data:audio/") or ";base64," not in body.data[:80]:
+        raise HTTPException(422, "Only audio files can be attached here.")
+    mid = new_id("m")
+    get_store().put_doc("media", mid, {"id": mid, "data": body.data, "by": a.id, "at": utcnow()})
+    return {"id": mid}
+
+
+@router.get("/media/{mid}")
+def get_media(mid: str, a: Actor = Depends(staff)):
+    m = get_store().get_doc("media", mid)
+    if not m:
+        raise HTTPException(404, "That recording is no longer available.")
+    return {"data": m["data"]}
+
+
+# ------------------------------------------------------------------ hand-off to the Tracker (video production)
+
+def handoff_payload(p: dict, s: dict) -> dict:
+    """Everything production needs once a script is approved, so nobody re-types it in the Tracker."""
+    store = get_store()
+    c = store.get_doc("clients", p["client_id"]) or {}
+    kam = store.get_doc("users", p.get("kam_id", "")) or {}
+    o = next((x for x in s["options"] if x["id"] == s.get("approved_option")), {})
+    t = catalog.TYPES[p["creative_type"]]
+    tier = next((x for x in t["tiers"] if x["id"] == p.get("tier")), {})
+    return {"event": "script.approved", "project_id": p["id"], "deliverable_id": s["id"],
+            "deliverable": s["title"], "project": p["title"], "client": c.get("name", ""),
+            "creative_type": t["label"], "package": tier.get("label", ""), "due_date": (s.get("production") or {}).get("due") or p.get("due_date", ""),
+            "account_manager": kam.get("name", ""), "approved_at": s.get("approved_at", ""),
+            "approved_by": s.get("approved_by", ""), "brief": {k: v for k, v in p.get("brief", {}).items() if not k.endswith("_audio")},
+            "script": {k: o.get(k) for k in ("label", "version", "title", "hook", "alt_hooks", "concept", "visual_direction",
+                                               "scenes", "on_screen_text", "cta", "duration_sec")}}
+
+
+def _send_handoff(payload: dict) -> None:
+    url = os.environ.get("TRACKER_WEBHOOK_URL", "").strip()
+    if not url:
+        return
+    body = json.dumps(payload).encode()
+    sig = hmac.new(os.environ.get("TRACKER_WEBHOOK_SECRET", "").encode(), body, hashlib.sha256).hexdigest()
+
+    def go():
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(url, data=body, method="POST", headers={
+                    "Content-Type": "application/json", "X-Desk-Signature": "sha256=" + sig})
+                urllib.request.urlopen(req, timeout=10).read()
+                return
+            except Exception:  # noqa: BLE001 - the Tracker being down must never block an approval
+                time.sleep(2 ** attempt)
+    threading.Thread(target=go, daemon=True).start()
+
+
+@router.get("/handoff")
+def list_handoffs(request: Request, since: str = ""):
+    """For the Tracker to pull approved deliverables (Authorization: Bearer TRACKER_API_KEY)."""
+    key = os.environ.get("TRACKER_API_KEY", "")
+    got = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+    if not key or not hmac.compare_digest(got, key):
+        raise HTTPException(401, "A valid Tracker API key is required.")
+    out = []
+    for p in get_store().list_docs("projects"):
+        if p.get("deleted"):
+            continue
+        for s in p.get("slots", []):
+            if s["status"] == "approved" and s.get("approved_at", "") > since:
+                out.append(handoff_payload(p, s))
+    return sorted(out, key=lambda x: x["approved_at"])
 
 
 # ------------------------------------------------------------------ script options (creative team)
@@ -661,7 +880,7 @@ CONTENT_KEYS = ("title", "hook", "alt_hooks", "concept", "visual_direction", "sc
 
 
 @router.post("/projects/{pid}/slots/{sid}/options")
-def add_option(pid: str, sid: str, body: OptionBody, a: Actor = Depends(admin)):
+def add_option(pid: str, sid: str, body: OptionBody, a: Actor = Depends(need("scripts"))):
     store = get_store()
     with _lock:
         p = _load(pid)
@@ -679,7 +898,7 @@ def add_option(pid: str, sid: str, body: OptionBody, a: Actor = Depends(admin)):
 
 
 @router.put("/projects/{pid}/slots/{sid}/options/{oid}")
-def edit_option(pid: str, sid: str, oid: str, body: OptionBody, a: Actor = Depends(admin)):
+def edit_option(pid: str, sid: str, oid: str, body: OptionBody, a: Actor = Depends(need("scripts"))):
     """Editing a script the client has already seen starts a new version; the old one is kept in history."""
     store = get_store()
     with _lock:
@@ -701,7 +920,7 @@ def edit_option(pid: str, sid: str, oid: str, body: OptionBody, a: Actor = Depen
 
 
 @router.post("/projects/{pid}/slots/{sid}/options/{oid}/archive")
-def archive_option(pid: str, sid: str, oid: str, a: Actor = Depends(admin)):
+def archive_option(pid: str, sid: str, oid: str, a: Actor = Depends(need("scripts"))):
     store = get_store()
     with _lock:
         p = _load(pid)
@@ -722,7 +941,7 @@ class CopyBody(BaseModel):
 
 
 @router.post("/projects/{pid}/slots/{sid}/options/{oid}/copy")
-def copy_option(pid: str, sid: str, oid: str, body: CopyBody, a: Actor = Depends(admin)):
+def copy_option(pid: str, sid: str, oid: str, body: CopyBody, a: Actor = Depends(need("scripts"))):
     """Reuse an option as a starting draft in other deliverables (no retyping the same base script)."""
     store = get_store()
     with _lock:
@@ -746,7 +965,7 @@ class SlotTitle(BaseModel):
 
 
 @router.put("/projects/{pid}/slots/{sid}")
-def rename_slot(pid: str, sid: str, body: SlotTitle, a: Actor = Depends(admin)):
+def rename_slot(pid: str, sid: str, body: SlotTitle, a: Actor = Depends(need("scripts"))):
     store = get_store()
     with _lock:
         p = _load(pid)
@@ -761,7 +980,7 @@ class ShareBody(BaseModel):
 
 
 @router.post("/projects/{pid}/share")
-def share(pid: str, body: ShareBody, a: Actor = Depends(admin)):
+def share(pid: str, body: ShareBody, a: Actor = Depends(need("scripts"))):
     """Sends every draft option in the chosen deliverables to the client for review."""
     store = get_store()
     with _lock:
@@ -806,10 +1025,11 @@ def _approve(p: dict, s: dict, o: dict, a: Actor, how: str):
     s["production"] = {"status": "ready", "assignees": [], "due": p.get("due_date", ""), "delivery_link": "",
                        "notes": "", "updated_at": utcnow(), "history": [{"at": utcnow(), "status": "ready", "who": a.name}]}
     _log(p, a, f"{how} {o['label']} (v{o['version']}) for {s['title']}")
+    _send_handoff(handoff_payload(p, s))
 
 
 @router.post("/projects/{pid}/slots/{sid}/options/{oid}/approve-internal")
-def approve_internal(pid: str, sid: str, oid: str, a: Actor = Depends(admin)):
+def approve_internal(pid: str, sid: str, oid: str, a: Actor = Depends(need("scripts"))):
     """For packages without client script approval (e.g. Quick Cut), or approval received outside the desk."""
     store = get_store()
     with _lock:
@@ -894,7 +1114,7 @@ class ProductionBody(BaseModel):
 
 
 @router.put("/projects/{pid}/slots/{sid}/production")
-def update_production(pid: str, sid: str, body: ProductionBody, a: Actor = Depends(admin)):
+def update_production(pid: str, sid: str, body: ProductionBody, a: Actor = Depends(need("production"))):
     store = get_store()
     with _lock:
         p = _load(pid)

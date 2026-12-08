@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ErrorBoundary, Icon, IstTime, Menu, PageSkeleton, Spinner, ThemeButton, useToast } from "../components/ui";
 import logoUrl from "../assets/logo.svg";
-import { Catalog, desk, getToken, Me, ROLE_LABEL, setToken } from "./api";
+import { can, Catalog, desk, getToken, Me, ROLE_LABEL, setToken } from "./api";
 import Overview from "./pages/Overview";
 import NewBrief from "./pages/NewBrief";
 import ProjectPage from "./pages/ProjectPage";
@@ -54,6 +54,7 @@ export default function DeskApp() {
     <div className="center"><div className="boot-msg"><Spinner />{slow && <p>Waking up the server…<small>The free plan sleeps when no one is using it. This can take up to a minute.</small></p>}</div></div>
   );
   if (loc.pathname.startsWith("/desk/join")) return <JoinLink onIn={signIn} />;
+  if (loc.pathname.startsWith("/desk/invite")) return <InviteAccept onIn={signIn} />;
   if (!me) return <SignIn onIn={signIn} />;
   return (
     <DeskCtx.Provider value={{ me, catalog, signOut }}>
@@ -70,9 +71,9 @@ function Shell() {
     ? [{ to: "/desk", label: "Projects", icon: <Icon.home />, end: true }]
     : [
         { to: "/desk", label: "Dashboard", icon: <Icon.home />, end: true },
-        ...(me.role === "admin" ? [{ to: "/desk/production", label: "Production", icon: <Icon.board />, end: false }] : []),
-        { to: "/desk/clients", label: "Clients", icon: <Icon.star />, end: false },
-        ...(me.role === "admin" ? [{ to: "/desk/people", label: "People", icon: <Icon.user />, end: false }] : []),
+        ...(can(me, "production") || can(me, "scripts") ? [{ to: "/desk/production", label: "Production", icon: <Icon.board />, end: false }] : []),
+        ...(can(me, "clients") ? [{ to: "/desk/clients", label: "Clients", icon: <Icon.star />, end: false }] : []),
+        ...(can(me, "people") ? [{ to: "/desk/people", label: "People", icon: <Icon.user />, end: false }] : []),
       ];
   return (
     <div className="app shell desk">
@@ -92,7 +93,7 @@ function Shell() {
               <button onClick={() => { close(); signOut(); }}>Sign out</button>
             </>)}
           </Menu>
-          {me.role !== "client" && <NavLink to="/desk/briefs/new" className="btn primary nav-new"><Icon.plus /> <span>New brief</span></NavLink>}
+          {can(me, "briefs") && <NavLink to="/desk/briefs/new" className="btn primary nav-new"><Icon.plus /> <span>New brief</span></NavLink>}
         </div>
       </header>
       <main className="content">
@@ -104,11 +105,11 @@ function Shell() {
                 <Route path="p/:id" element={<ClientProject />} />
               </>) : (<>
                 <Route index element={<Overview />} />
-                <Route path="briefs/new" element={<NewBrief />} />
+                {can(me, "briefs") && <Route path="briefs/new" element={<NewBrief />} />}
                 <Route path="p/:id" element={<ProjectPage />} />
-                <Route path="clients" element={<Clients />} />
-                {me.role === "admin" && <Route path="production" element={<ProductionBoard />} />}
-                {me.role === "admin" && <Route path="people" element={<People />} />}
+                {can(me, "clients") && <Route path="clients" element={<Clients />} />}
+                {(can(me, "production") || can(me, "scripts")) && <Route path="production" element={<ProductionBoard />} />}
+                {can(me, "people") && <Route path="people" element={<People />} />}
               </>)}
               <Route path="*" element={<Navigate to="/desk" replace />} />
             </Routes>
@@ -117,7 +118,7 @@ function Shell() {
       </main>
       <nav className="tabbar" aria-label="Brief Desk navigation">
         {nav.map((n) => <NavLink key={n.to} to={n.to} end={n.end}>{n.icon}<span>{n.label}</span></NavLink>)}
-        {me.role !== "client" && <NavLink to="/desk/briefs/new" className="tab-new" aria-label="New brief"><Icon.plus /></NavLink>}
+        {can(me, "briefs") && <NavLink to="/desk/briefs/new" className="tab-new" aria-label="New brief"><Icon.plus /></NavLink>}
       </nav>
     </div>
   );
@@ -187,7 +188,7 @@ function SignIn({ onIn }: { onIn: (t: string, u: Me) => void }) {
       <p className="auth-sub">
         {mode === "login"
           ? "For the creative team and account managers. Clients don't need to sign in. They use the review link we send them."
-          : first ? "No one has set up Brief Desk yet. Create the first Creative Admin account using the ScriptStudio admin passcode."
+          : first ? "No one has set up Brief Desk yet. Create the first admin account using the ScriptStudio admin passcode."
           : "Use the ScriptStudio admin passcode to create an admin account. If you already have one, this resets its password."}
       </p>
       {!state && <p className="auth-note" role="status"><Spinner /> Connecting to the server. On the free plan this can take up to a minute.</p>}
@@ -201,7 +202,7 @@ function SignIn({ onIn }: { onIn: (t: string, u: Me) => void }) {
           {busy ? <Spinner /> : mode === "login" ? "Sign in" : first ? "Create admin account" : "Continue"}
         </button>
       </form>
-      {mode === "login" && <p className="auth-foot">Forgot your password? Ask a Creative Admin to reset it, or use the admin passcode.</p>}
+      {mode === "login" && <p className="auth-foot">Forgot your password? Ask an admin for a reset link.</p>}
     </AuthFrame>
   );
 }
@@ -220,6 +221,42 @@ function JoinLink({ onIn }: { onIn: (t: string, u: Me) => void }) {
   return (
     <AuthFrame>
       {err ? <><h2 className="auth-title">This link didn't work</h2><p className="auth-sub">{err}</p></> : <><h2 className="auth-title">Opening your projects…</h2><p className="auth-sub">This can take up to a minute if the server is waking up.</p><PageSkeleton /></>}
+    </AuthFrame>
+  );
+}
+
+/** A team member opens their invite (or password-reset) link and chooses a password. */
+function InviteAccept({ onIn }: { onIn: (t: string, u: Me) => void }) {
+  const nav = useNavigate();
+  const toast = useToast();
+  const [key] = useState(() => decodeURIComponent(window.location.hash.slice(1)));
+  const [who, setWho] = useState<{ name: string; email: string } | null>(null);
+  const [err, setErr] = useState("");
+  const [pw, setPw] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!key) { setErr("Part of the link is missing. Copy the full link and open it again."); return; }
+    desk.post<{ name: string; email: string }>("/auth/invite/check", { key }).then(setWho).catch((e) => setErr((e as Error).message));
+  }, [key]);
+  const go = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr("");
+    try {
+      const r = await desk.post<{ token: string; user: Me }>("/auth/invite", { key, password: pw });
+      onIn(r.token, r.user); history.replaceState(null, "", window.location.pathname);
+      toast(`Welcome, ${r.user.name.split(" ")[0]}`, "ok"); nav("/desk", { replace: true });
+    } catch (x) { setErr((x as Error).message); setBusy(false); }
+  };
+  return (
+    <AuthFrame>
+      {!who && !err ? <><h2 className="auth-title">Checking your link…</h2><PageSkeleton /></> : !who ? <><h2 className="auth-title">This link didn't work</h2><p className="auth-sub">{err}</p></> : (
+        <form onSubmit={go}>
+          <h2 className="auth-title">Welcome, {who.name.split(" ")[0]}</h2>
+          <p className="auth-sub">Choose a password for <b>{who.email}</b>. You'll use it to sign in to Brief Desk.</p>
+          <label className="field"><span className="label">Password<em>at least 8 characters</em></span><input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus /></label>
+          {err && <p className="auth-note err">{err}</p>}
+          <button className="btn primary block lg" style={{ marginTop: 22 }} disabled={busy || pw.length < 8}>{busy ? <Spinner /> : "Set password and sign in"}</button>
+        </form>
+      )}
     </AuthFrame>
   );
 }

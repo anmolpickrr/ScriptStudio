@@ -55,12 +55,12 @@ def test_requires_sign_in_and_csrf(c):
     assert ok(call(c, "GET", "/catalog"))["types"][0]["fields"]
 
 
-def test_full_workflow_and_role_isolation(c):
+def test_full_workflow_and_role_isolation(c, monkeypatch):
     adm, kam = setup_people(c)
     # KAM can't do admin things
     assert call(c, "POST", "/users", kam, json={"name": "x", "email": "y@x.com", "role": "admin",
                                                  "password": "password3"}).status_code == 403
-    assert call(c, "GET", "/team", kam).status_code == 403
+    assert call(c, "POST", "/team", kam, json={"name": "X", "skill": "Designer", "active": True}).status_code == 403
 
     client = ok(call(c, "POST", "/clients", kam, json={"name": "Dr. Veda", "contact_name": "Priya"}))
     other = ok(call(c, "POST", "/clients", kam, json={"name": "Other Brand"}))
@@ -72,7 +72,7 @@ def test_full_workflow_and_role_isolation(c):
     r = call(c, "POST", f"/projects/{p['id']}/submit", kam)
     assert r.status_code == 422 and "required fields" in r.text
     # conditional fields: model details are only required when a model is on screen
-    brief = {**UGC_BRIEF, "model_needed": "No (product only)", "model_origin": "", "model_age": ""}
+    brief = {**UGC_BRIEF, "model_needed": "No (product only)", "model_origin": "", "model_age": "", "voice": "Male"}
     p = ok(call(c, "PUT", f"/projects/{p['id']}", kam, json={"brief": brief}))
     assert p["missing"] == [], p["missing"]
     p = ok(call(c, "POST", f"/projects/{p['id']}/submit", kam))
@@ -147,7 +147,15 @@ def test_full_workflow_and_role_isolation(c):
     assert all(a["client"] for a in seen["activity"]) and "kam_name" not in seen
 
     # quick-cut style internal approval finishes the project
+    sent = []
+    monkeypatch.setattr("app.desk.routes._send_handoff", sent.append)
     p = ok(call(c, "POST", f"/projects/{p['id']}/slots/{s2['id']}/options/{p['slots'][1]['options'][0]['id']}/approve-internal", adm))
+    # approval hands everything to the Tracker: brief, approved script, client, package
+    assert sent and sent[-1]["event"] == "script.approved" and sent[-1]["script"]["hook"] and sent[-1]["brief"]["product_name"]
+    monkeypatch.setenv("TRACKER_API_KEY", "tk")
+    assert c.get("/api/desk/handoff", headers=H).status_code == 401
+    pulled = c.get("/api/desk/handoff", headers={**H, "Authorization": "Bearer tk"}).json()
+    assert any(x["deliverable_id"] == s2["id"] for x in pulled)
     p = ok(call(c, "PUT", f"/projects/{p['id']}/slots/{s2['id']}/production", adm,
                 json={"status": "delivered", "delivery_link": "https://drive.google.com/e"}))
     assert p["status"] == "delivered"
@@ -195,3 +203,50 @@ def test_passcode_recovers_admin_access(c):
     assert ok(call(c, "POST", "/auth/setup", json={"passcode": "letmein", "email": "k@x.com", "password": "password9"}))["user"]["role"] == "admin"
     assert call(c, "POST", "/auth/setup", json={"passcode": "letmein", "email": "n@x.com", "password": "password9"}).status_code == 422
     assert call(c, "POST", "/auth/setup", json={"passcode": "wrong", "email": "a@x.com", "password": "password9"}).status_code == 403
+
+
+def test_smart_brief_duplicate_roles_invites_and_owner(c, monkeypatch):
+    monkeypatch.setenv("DESK_OWNER_EMAIL", "owner@pickrr.com")
+    owner = ok(call(c, "POST", "/auth/setup", json={"passcode": "letmein", "name": "Owner", "email": "owner@pickrr.com",
+                                                     "password": "password123"}))
+    ot = owner["token"]
+    assert owner["user"]["owner"] and "people" in owner["user"]["perms"]
+    # invite a second admin and a writer: no password, they pick their own from the link
+    inv = ok(call(c, "POST", "/users", ot, json={"name": "Second", "email": "two@x.com", "role": "admin"}))
+    assert inv["invited"] and inv["invite_key"]
+    assert call(c, "POST", "/auth/login", json={"email": "two@x.com", "password": ""}).status_code == 401
+    two = ok(call(c, "POST", "/auth/invite", json={"key": inv["invite_key"], "password": "password456"}))["token"]
+    assert call(c, "POST", "/auth/invite", json={"key": inv["invite_key"], "password": "password456"}).status_code == 401
+    w = ok(call(c, "POST", "/users", ot, json={"name": "Writer", "email": "w@x.com", "role": "writer"}))
+    wt = ok(call(c, "POST", "/auth/invite", json={"key": w["invite_key"], "password": "password789"}))["token"]
+    # another admin cannot demote or reset the main admin
+    oid = owner["user"]["id"]
+    assert call(c, "PUT", f"/users/{oid}", two, json={"name": "Owner", "email": "owner@pickrr.com", "role": "kam"}).status_code == 403
+    assert call(c, "POST", f"/users/{oid}/invite", two).status_code == 403
+    # smart brief: defaults, approver from client contact, specs from the package, voice from the model
+    cl = ok(call(c, "POST", "/clients", ot, json={"name": "Health Store", "contact_name": "Priya"}))
+    p = ok(call(c, "POST", "/projects", ot, json={"client_id": cl["id"], "creative_type": "ai_ugc", "tier": "quick"}))
+    b = p["brief"]
+    assert p["quantity"] == 1 and b["approver"] == "Priya" and b["file_format"] == "MP4" and b["duration_sec"] == 25
+    assert b["media_source"] == "Use raw assets" and b["language"] == "Hinglish" and b["cta"] == "Shop now"
+    p = ok(call(c, "PUT", f"/projects/{p['id']}", ot, json={"tier": "studio", "brief": {
+        "model_needed": "Yes", "model_gender": "Male + Female", "media_source": "Use only website assets", "product_name": "Neem Oil"}}))
+    keys = {m["key"] for m in p["missing"]}
+    assert p["brief"]["duration_sec"] == 60 and p["brief"]["voice"] == "Male + Female"
+    assert "product_media" not in keys and "voice" not in keys and p["title"] == "Health Store · Neem Oil"
+    # a voice note answers the pronunciation field
+    m = ok(call(c, "POST", "/media", ot, json={"data": "data:audio/webm;base64," + "A" * 40}))
+    p = ok(call(c, "PUT", f"/projects/{p['id']}", ot, json={"brief": {"pronunciation_audio": m["id"]}}))
+    assert "pronunciation" not in {x["key"] for x in p["missing"]}
+    assert ok(call(c, "GET", f"/media/{m['id']}", wt))["data"].startswith("data:audio/")
+    assert call(c, "POST", "/media", ot, json={"data": "data:text/html;base64,AAAAAAAAAAAAAAAAAAAA"}).status_code == 422
+    # duplicate: three draft copies with the same brief
+    copies = ok(call(c, "POST", f"/projects/{p['id']}/duplicate", ot, json={"copies": 3}))
+    assert len(copies) == 3
+    cp = ok(call(c, "GET", f"/projects/{copies[0]['id']}", ot))
+    assert cp["status"] == "draft" and cp["brief"]["product_name"] == "Neem Oil" and cp["brief"]["pronunciation_audio"] == m["id"]
+    # writers handle scripts but not briefs, clients or people
+    assert call(c, "POST", "/projects", wt, json={"client_id": cl["id"], "creative_type": "static"}).status_code == 403
+    assert call(c, "POST", "/clients", wt, json={"name": "Nope"}).status_code == 403
+    assert call(c, "POST", f"/projects/{p['id']}/duplicate", wt, json={"copies": 1}).status_code == 403
+    assert ok(call(c, "GET", "/me", wt))["perms"] == ["scripts"]

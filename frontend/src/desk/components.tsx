@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, Modal, Spinner, timeAgo, useToast } from "../components/ui";
 import {
-  Catalog, Comment, CType, Field, fmtDate, isEmpty, missingOf, Option, OPTION_LABEL, Project, Scene, Slot, slotStage,
+  Catalog, Comment, CType, desk, Field, fmtDate, isEmpty, missingOf, Option, OPTION_LABEL, Project, Scene, Slot, slotStage,
   Summary, visibleField,
 } from "./api";
 
@@ -83,12 +83,19 @@ export function FieldInput({ f, value, onChange }: { f: Field; value: unknown; o
     case "urls": return <UrlList value={(value as string[]) || []} onChange={onChange} placeholder={f.placeholder} />;
     case "number": return <input id={id} type="number" min={f.min} max={f.max} value={value === undefined || value === null ? "" : String(value)} onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} />;
     case "date": return <input id={id} type="date" value={(value as string) || ""} onChange={(e) => onChange(e.target.value)} />;
-    case "select": return (
-      <select id={id} value={(value as string) || ""} onChange={(e) => onChange(e.target.value)}>
+    case "select": {
+      const cur = Array.isArray(value) ? String(value[0] ?? "") : (value as string) || "";
+      if (f.options!.length <= 6) return (   // a few choices: one tap instead of a dropdown
+        <div className="dchoice" role="radiogroup" aria-labelledby={`l-${f.key}`}>
+          {f.options!.map((o) => <button type="button" key={o} role="radio" aria-checked={cur === o} className={cur === o ? "on" : ""} onClick={() => onChange(o)}>{o}</button>)}
+        </div>
+      );
+      return (
+      <select id={id} value={cur} onChange={(e) => onChange(e.target.value)}>
         <option value="">Choose…</option>
         {f.options!.map((o) => <option key={o}>{o}</option>)}
       </select>
-    );
+    ); }
     case "toggle": return (
       <div className="seg-mini" style={{ marginLeft: 0 }} role="radiogroup" aria-labelledby={`l-${f.key}`}>
         {[["Yes", true], ["No", false]].map(([l, v]) => <button type="button" key={String(l)} role="radio" aria-checked={value === v} className={value === v ? "on" : ""} onClick={() => onChange(v)}>{l as string}</button>)}
@@ -108,6 +115,61 @@ export function FieldInput({ f, value, onChange }: { f: Field; value: unknown; o
     }
     default: return <input id={id} type="text" value={(value as string) || ""} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />;
   }
+}
+
+/** Record a short voice note in the browser, or attach an audio file. Stored on the server; the brief keeps its id. */
+export function VoiceNote({ value, onChange, label }: { value?: string; onChange: (id: string) => void; label: string }) {
+  const toast = useToast();
+  const [rec, setRec] = useState<MediaRecorder | null>(null);
+  const [secs, setSecs] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [src, setSrc] = useState("");
+  const file = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    setSrc("");
+    if (value) desk.get<{ data: string }>(`/media/${value}`).then((m) => setSrc(m.data)).catch(() => setSrc(""));
+  }, [value]);
+  useEffect(() => { if (!rec) return; const t = setInterval(() => setSecs((x) => x + 1), 1000); return () => clearInterval(t); }, [rec]);
+  const upload = async (blob: Blob) => {
+    if (blob.size > 2_800_000) { toast("That recording is too long. Keep it under about 3 minutes.", "error"); return; }
+    setBusy(true);
+    try {
+      const data = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(blob); });
+      const m = await desk.post<{ id: string }>("/media", { data: data.replace(/^data:[^;,]*/, (h) => h.startsWith("data:audio/") ? h : "data:audio/webm") });
+      onChange(m.id); toast("Voice note saved", "ok");
+    } catch (e) { toast((e as Error).message, "error"); } finally { setBusy(false); }
+  };
+  const start = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const r = new MediaRecorder(stream);
+      const parts: Blob[] = [];
+      r.ondataavailable = (e) => parts.push(e.data);
+      r.onstop = () => { stream.getTracks().forEach((x) => x.stop()); setRec(null); upload(new Blob(parts, { type: r.mimeType || "audio/webm" })); };
+      r.start(); setSecs(0); setRec(r);
+      setTimeout(() => r.state === "recording" && r.stop(), 180_000);
+    } catch { toast("We couldn't use your microphone. Allow microphone access, or attach an audio file instead.", "error"); }
+  };
+  return (
+    <div className="voicenote">
+      {rec ? <button type="button" className="btn sm danger rec" onClick={() => rec.stop()}><i className="recdot" /> Stop · {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</button>
+        : <button type="button" className="btn sm" onClick={start} disabled={busy} aria-label={`Record ${label}`}><Icon.mic /> {value ? "Record again" : "Record"}</button>}
+      {!rec && <button type="button" className="btn sm ghost" onClick={() => file.current?.click()} disabled={busy}><Icon.upload /> Attach audio</button>}
+      <input ref={file} type="file" accept="audio/*" hidden onChange={(e) => { const x = e.target.files?.[0]; if (x) upload(x); e.target.value = ""; }} />
+      {busy && <Spinner />}
+      {value && src && <audio controls src={src} preload="none" />}
+      {value && !rec && <button type="button" className="btn sm ghost icon" aria-label="Remove voice note" onClick={() => onChange("")}><Icon.trash /></button>}
+    </div>
+  );
+}
+
+/** Values that follow from the type, package and model, shown so people can see them without typing them. */
+function AutoSpecs({ t, brief }: { t: CType; brief: Record<string, unknown> }) {
+  const items: [string, string][] = [];
+  if (brief.duration_sec && !t.fields.some((f) => f.key === "duration_sec")) items.push(["Duration", `up to ${brief.duration_sec}s, set by the package`]);
+  if (brief.file_format && !t.fields.some((f) => f.key === "file_format")) items.push(["File", `${brief.file_format}, standard for ${t.short}`]);
+  if (!items.length) return null;
+  return <div className="autospecs wide">{items.map(([k, v]) => <span key={k} className="chip-meta"><Icon.check /> <b>{k}:</b> {v}</span>)}</div>;
 }
 
 /** The whole brief, grouped into sections, with a sticky completeness panel and a client checklist. */
@@ -137,16 +199,18 @@ export function BriefForm({ cat, t, brief, onChange, saving, footer }: {
             <section className="card brief-sec" key={sec.id} id={`sec-${sec.id}`}>
               <h2>{sec.title}</h2><p className="hint" style={{ marginTop: 2 }}>{sec.desc}</p>
               <div className="brief-grid">
+                {sec.id === "format" && <AutoSpecs t={t} brief={brief} />}
                 {fields.map((f) => {
                   const miss = f.required && missing.includes(f);
                   return (
-                    <div key={f.key} id={`w-${f.key}`} className={`field ${["textarea", "urls", "multi", "checklist"].includes(f.type) ? "wide" : ""}`}>
+                    <div key={f.key} id={`w-${f.key}`} className={`field ${["textarea", "urls", "multi", "checklist"].includes(f.type) || f.audio || (f.type === "select" && f.options!.length <= 6 && f.options!.join("").length > 40) ? "wide" : ""}`}>
                       <label className="label" htmlFor={`f-${f.key}`} id={`l-${f.key}`}>
                         {f.label}{f.required ? <span className="req" aria-label="required">*</span> : <em>optional</em>}
                         {f.asset && <span className="asset-tag">From client</span>}
                         {miss && <span className="miss-dot" title="Required" />}
                       </label>
                       <FieldInput f={f} value={brief[f.key]} onChange={(v) => onChange({ ...brief, [f.key]: v })} />
+                      {f.audio && <VoiceNote label={f.label} value={brief[`${f.key}_audio`] as string | undefined} onChange={(id) => onChange({ ...brief, [`${f.key}_audio`]: id })} />}
                       {f.help && <p className="hint">{f.help}</p>}
                     </div>
                   );
@@ -199,17 +263,23 @@ export function BriefView({ cat, p, compact }: { cat: Catalog; p: Project; compa
         <span className="chip-meta">{p.quantity} × {t.unit}</span>{p.due_date && <span className="chip-meta"><Icon.clock /> Due {fmtDate(p.due_date)}</span>}
       </div>
       {cat.sections.map((sec) => {
-        const rows = t.fields.filter((f) => f.section === sec.id && visibleField(f, p.brief) && !isEmpty(p.brief[f.key]));
+        const rows = t.fields.filter((f) => f.section === sec.id && visibleField(f, p.brief) && (!isEmpty(p.brief[f.key]) || !!p.brief[`${f.key}_audio`]));
         if (!rows.length) return null;
         return (
           <div key={sec.id} className="bv-sec">
             <h4>{sec.title}</h4>
-            <dl>{rows.map((f) => <div key={f.key}><dt>{f.label}</dt><dd>{show(p.brief[f.key])}</dd></div>)}</dl>
+            <dl>{rows.map((f) => <div key={f.key}><dt>{f.label}</dt><dd>{!isEmpty(p.brief[f.key]) && show(p.brief[f.key])}{p.brief[`${f.key}_audio`] ? <PlayNote id={String(p.brief[`${f.key}_audio`])} /> : null}</dd></div>)}</dl>
           </div>
         );
       })}
     </div>
   );
+}
+
+function PlayNote({ id }: { id: string }) {
+  const [src, setSrc] = useState("");
+  return src ? <audio controls autoPlay src={src} className="playnote" />
+    : <button type="button" className="btn sm ghost playnote" onClick={() => desk.get<{ data: string }>(`/media/${id}`).then((m) => setSrc(m.data)).catch(() => {})}><Icon.mic /> Play voice note</button>;
 }
 
 // ------------------------------------------------------------------ script option: display & editor

@@ -16,7 +16,6 @@ export default function NewBrief() {
   const [adding, setAdding] = useState(false);
   const [type, setType] = useState("ai_ugc");
   const [tier, setTier] = useState("");
-  const [qty, setQty] = useState(10);
   const [due, setDue] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => { desk.get<Client[]>("/clients").then(setClients).catch((e) => toast(e.message, "error")); }, [toast]);
@@ -27,16 +26,14 @@ export default function NewBrief() {
     if (!clientId) { toast("Choose a client first.", "error"); return; }
     setBusy(true);
     try {
-      const tr = t.tiers.find((x) => x.id === tier);
-      const p = await desk.post<Project>("/projects", { client_id: clientId, creative_type: type, tier, quantity: qty, due_date: due,
-        brief: tr?.max_sec ? { duration_sec: tr.max_sec } : {} });
+      const p = await desk.post<Project>("/projects", { client_id: clientId, creative_type: type, tier, due_date: due });
       nav(`/desk/p/${p.id}`, { replace: true });
     } catch (e) { toast((e as Error).message, "error"); setBusy(false); }
   };
   return (
     <div className="narrow">
-      <div className="page-head"><div className="grow"><div className="eyebrow">New brief</div><h1>What has the client ordered?</h1>
-        <p>Choose the client, the creative type and how many they need. Next, you'll fill in the brief, which lists exactly what to collect for that type.</p></div></div>
+      <div className="page-head"><div className="grow"><div className="eyebrow">New brief</div><h1>New requirement</h1>
+        <p>One brief per creative. Pick the client and the type; the brief form then asks only what that type needs. For several similar creatives, finish one brief and duplicate it.</p></div></div>
 
       <section className="card">
         <h2><span className="stepnum">1</span>Client</h2>
@@ -77,11 +74,8 @@ export default function NewBrief() {
       </section>
 
       <section className="card" style={{ marginTop: 14 }}>
-        <h2><span className="stepnum">3</span>Quantity and delivery date</h2>
-        <div className="grid2">
-          <label className="field"><span className="label">Number of {t.unit}s<span className="req">*</span></span><input type="number" min={1} max={100} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(100, Number(e.target.value) || 1)))} /><p className="hint">Each one gets its own script options and its own approval.</p></label>
-          <label className="field"><span className="label">Delivery date <em>optional</em></span><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
-        </div>
+        <h2><span className="stepnum">3</span>Delivery date <em className="muted small" style={{ fontWeight: 400 }}>optional</em></h2>
+        <input type="date" value={due} onChange={(e) => setDue(e.target.value)} style={{ marginTop: 12, maxWidth: 260 }} aria-label="Delivery date" />
       </section>
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 18 }}>
         <button className="btn primary lg" onClick={create} disabled={busy || !clientId}>{busy ? <Spinner /> : <>Continue to brief <Icon.arrow /></>}</button>

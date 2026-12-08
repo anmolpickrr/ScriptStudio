@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Icon, Modal, PageSkeleton, Spinner, useToast } from "../../components/ui";
-import { desk, fmtDate, overdue, PROD_LABEL, PROD_ORDER, ProdStatus, Project, Slot, TeamMember } from "../api";
+import { desk, fmtDate, overdue, PROD_LABEL, PROD_ORDER, ProdStatus, Project, Slot, TeamMember, can } from "../api";
 import { useDesk } from "../DeskApp";
 import { BriefView, Empty, OptionDoc, Pill, typeOf } from "../components";
 
 /** Production controls for one approved deliverable: who, when, status and the delivery link. */
 export function ProdEditor({ p, slot, onSaved, team: teamIn }: { p: Project; slot: Slot; onSaved: (p: Project) => void; team?: TeamMember[] }) {
   const toast = useToast();
-  const { catalog } = useDesk();
+  const { catalog, me } = useDesk();
+  const readOnly = !can(me, "production");
   const [team, setTeam] = useState<TeamMember[]>(teamIn || []);
   useEffect(() => { if (!teamIn) desk.get<TeamMember[]>("/team").then(setTeam).catch(() => {}); }, [teamIn]);
   const pr = slot.production!;
@@ -30,7 +31,7 @@ export function ProdEditor({ p, slot, onSaved, team: teamIn }: { p: Project; slo
         <div className="row"><b style={{ fontSize: 15 }}>{slot.title}</b><Pill k={`p_${pr.status}`}>{PROD_LABEL[pr.status]}</Pill>{o && <span className="small muted">{o.label}, version {o.version}{o.title ? ` · ${o.title}` : ""}</span>}</div>
         <button className="btn ghost sm" onClick={() => setOpen(true)}><Icon.doc /> View script</button>
       </div>
-      <div className="prodgrid">
+      <fieldset className="prodgrid" disabled={readOnly} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <label className="field"><span className="label">Status</span>
           <select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as ProdStatus })}>{PROD_ORDER.map((s) => <option key={s} value={s}>{PROD_LABEL[s]}</option>)}</select></label>
         <div className="field"><span className="label">Assigned to</span>
@@ -40,8 +41,8 @@ export function ProdEditor({ p, slot, onSaved, team: teamIn }: { p: Project; slo
         <label className="field"><span className="label">Due</span><input type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} /></label>
         <label className="field"><span className="label">Delivery link {f.status === "delivered" && <span className="req">*</span>}</span><input type="url" value={f.delivery_link} placeholder="Link to the Drive folder or file" onChange={(e) => setF({ ...f, delivery_link: e.target.value })} /></label>
         <label className="field wide"><span className="label">Notes <em>team only</em></span><input type="text" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></label>
-      </div>
-      {dirty && <div className="row" style={{ justifyContent: "flex-end", marginTop: 12 }}><button className="btn primary sm" onClick={save} disabled={busy}>{busy ? <Spinner /> : <Icon.save />} Save</button></div>}
+      </fieldset>
+      {dirty && !readOnly && <div className="row" style={{ justifyContent: "flex-end", marginTop: 12 }}><button className="btn primary sm" onClick={save} disabled={busy}>{busy ? <Spinner /> : <Icon.save />} Save</button></div>}
       {open && o && <Modal wide title={`${p.client?.name || p.client_name} · ${slot.title}`} onClose={() => setOpen(false)} actions={<button className="btn" onClick={() => setOpen(false)}>Close</button>}>
         <div className="grid2 top"><div><h3 className="sec-h">Approved script</h3><OptionDoc o={o} sceneLabel={t.scene_label} showInternal /></div><div><h3 className="sec-h">Brief</h3><BriefView cat={catalog} p={p} compact /></div></div>
       </Modal>}
@@ -69,7 +70,7 @@ export default function ProductionBoard() {
   const replace = (np: Project) => { setProjects((ps) => ps!.map((x) => x.id === np.id ? { ...np, client_name: x.client_name, kam_name: x.kam_name } : x)); setOpen((o) => o && { p: np, s: np.slots.find((s) => s.id === o.s.id)! }); };
   return (
     <>
-      <div className="page-head"><div className="grow"><div className="eyebrow">Creative admin</div><h1>Production</h1>
+      <div className="page-head"><div className="grow"><div className="eyebrow">Production</div><h1>Production</h1>
         <p>Approved scripts, ready for your team. {pending + revisions > 0 ? `Still with clients: ${pending} pending approval, ${revisions} revisions required.` : "Nothing is waiting on clients right now."}</p></div>
         <div className="row">
           <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Filter by team member" style={{ width: 200 }}>

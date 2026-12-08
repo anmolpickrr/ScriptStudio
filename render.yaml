@@ -19,6 +19,14 @@ services:
         sync: false
       - key: ADMIN_PASSCODE
         sync: false
+      - key: DESK_OWNER_EMAIL        # Brief Desk main admin: always an admin, only they can change their account
+        value: anmol.sharma@pickrr.com
+      - key: TRACKER_WEBHOOK_URL     # optional: Tracker endpoint that receives approved scripts
+        sync: false
+      - key: TRACKER_WEBHOOK_SECRET  # optional: signs those calls (X-Desk-Signature)
+        sync: false
+      - key: TRACKER_API_KEY         # optional: lets the Tracker pull approved scripts from /api/desk/handoff
+        sync: false
       - key: SESSION_SECRET
         generateValue: true
       - key: LLM_PROVIDER

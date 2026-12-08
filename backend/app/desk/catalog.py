@@ -12,11 +12,13 @@ from __future__ import annotations
 
 PLATFORMS = ["Meta (Instagram + Facebook)", "Instagram only", "Facebook only", "YouTube Shorts", "YouTube",
              "Google Ads", "Amazon / Marketplace", "Website / D2C store", "WhatsApp", "Other"]
-LANGUAGES = ["Hindi", "English", "Hinglish", "Tamil", "Telugu", "Kannada", "Malayalam", "Marathi", "Bengali",
-             "Gujarati", "Punjabi", "Other"]
-SIZES = ["9:16 (Reel / Story)", "4:5 (Feed portrait)", "1:1 (Square)", "16:9 (Landscape)", "1.91:1 (Link ad)"]
+LANGUAGES = ["Hindi", "English", "Hinglish", "Other"]
+SIZES = ["9:16 (Reel / Story)", "4:5 (Feed portrait)", "1:1 (Square)", "16:9 (Landscape)"]
 ANGLES = ["Front", "Back", "Left side", "Right side", "Top", "Bottom", "Close-up of label / texture",
           "Holding-the-product shot", "360° view / turntable", "Packaging / box"]
+CTAS = ["Shop now", "Order now", "Buy now", "Learn more", "Claim offer", "Other"]
+RAW = "Use raw assets"
+WEBSITE = "Use only website assets"
 
 
 def f(key, label, type="text", required=False, section="basics", **kw):
@@ -24,154 +26,148 @@ def f(key, label, type="text", required=False, section="basics", **kw):
 
 
 SECTIONS = [
-    {"id": "basics", "title": "Basics", "desc": "The product, the campaign and when it goes live."},
-    {"id": "assets", "title": "Brand & product assets", "desc": "Ask the client for these before you submit. Google Drive links work best."},
-    {"id": "audience", "title": "Audience", "desc": "Who we're talking to."},
-    {"id": "format", "title": "Format & specs", "desc": "Where the ads will run and what we hand over."},
-    {"id": "creative", "title": "Creative requirements", "desc": "Details that matter for this creative type."},
-    {"id": "messaging", "title": "Messaging & copy", "desc": "What the creative needs to say."},
-    {"id": "visual", "title": "Visual direction & references", "desc": "How it should look and feel, with examples."},
-    {"id": "approvals", "title": "Compliance & approvals", "desc": "Claims, restrictions and who gives the final yes."},
+    {"id": "basics", "title": "Basics", "desc": "The product and what the campaign is for."},
+    {"id": "assets", "title": "Brand & product assets", "desc": "What the client needs to share. Google Drive links work best."},
+    {"id": "format", "title": "Format & specs", "desc": "Where it runs and the size we deliver."},
+    {"id": "creative", "title": "Creative requirements", "desc": "Voice, model and the idea behind the creative."},
+    {"id": "messaging", "title": "Message", "desc": "What the creative must say."},
+    {"id": "visual", "title": "Look & references", "desc": "A style and a few examples. Good references mean fewer revisions."},
+    {"id": "approvals", "title": "Rules & sign-off", "desc": "Anything we must or must not say, and who approves."},
 ]
 
 COMMON_TOP = [
     f("product_name", "Product name", required=True, placeholder="e.g. Dr. Veda Deep Sleep Roll-On"),
     f("product_links", "Product link(s)", "urls", True, help="The live product page. For combos, add one link per product."),
-    f("campaign_name", "Campaign / topic name", placeholder="e.g. Payday sale, Sleep struggle series"),
-    f("launch_date", "Creative launch date", "date", help="When the ads need to go live."),
     f("objective", "Campaign objective", "select", True,
-      options=["Sales / conversions", "Awareness", "Product launch", "Sale / offer push", "Retargeting",
-               "App installs", "Lead generation", "Catalogue / listing"]),
+      options=["Sales / conversions", "Awareness", "Product launch", "Offer push", "Retargeting", "Catalogue / listing"]),
+    f("campaign_name", "Campaign / topic name", placeholder="e.g. Payday sale, Sleep struggle series"),
+    f("launch_date", "Go-live date", "date"),
 
     f("logo", "Brand logo (link)", "url", True, "assets", asset=True, help="PNG or SVG with a transparent background."),
     f("brand_guidelines", "Colour palette / brand guidelines (link)", "url", False, "assets", asset=True),
     f("brand_colors", "Brand colours", "text", False, "assets", placeholder="#1B5E20, #F5F0E6"),
+    f("media_source", "Product visuals", "select", True, "assets", options=[RAW, WEBSITE], default=RAW,
+      help="Raw shoot files give much better results than images saved from the website."),
     f("product_media", "Product raw images / videos (Drive link)", "url", True, "assets", asset=True,
-      help="Raw shoot files work better than images saved from the website."),
+      show_if={"media_source": [RAW]}),
     f("product_angles", "Angles included in the product media", "checklist", False, "assets", options=ANGLES,
-      help="Tick what the client has shared. The more angles we have, the more accurately AI can show the product."),
-    f("image_source", "Image source", "select", True, "assets",
-      options=["Client shoot (raw files)", "Website images", "Web / stock", "AI-generated"]),
-    f("product_details_locked", "Product details that must not change", "textarea", False, "assets",
-      placeholder="e.g. label text, cap colour, bottle shape, pack size"),
-
-    f("primary_audience", "Primary audience", "textarea", True, "audience",
-      placeholder="e.g. women 25-35 in metro cities who struggle to sleep"),
-    f("secondary_audience", "Secondary audience", "text", False, "audience"),
-    f("competitor_refs", "Competitor references", "urls", False, "audience"),
+      show_if={"media_source": [RAW]}, help="Tick what the client has shared. More angles let AI show the product accurately."),
+    f("product_details_locked", "Product details that must not change", "text", False, "assets",
+      placeholder="e.g. label text, cap colour, bottle shape"),
 
     f("platforms", "Platform(s)", "multi", True, "format", options=PLATFORMS),
-    f("sizes", "Sizes & formats required", "multi", True, "format", options=SIZES,
-      help="Each extra size is a separate deliverable unless it's included in the order."),
+    f("sizes", "Format", "select", True, "format", options=SIZES),
 ]
 
 COMMON_BOTTOM = [
     f("key_highlights", "Key highlights / USPs", "textarea", True, "messaging",
       placeholder="One per line: benefits, ingredients, proof points"),
-    f("offer", "Offer / pricing to show", "text", False, "messaging",
-      placeholder='e.g. MRP ₹699 ₹299 (57% off) | Order Now'),
-    f("cta", "Call to action", "text", True, "messaging", placeholder="Shop now / Order now / Learn more"),
-    f("mandatory_text", "Mandatory on-screen text / branding", "textarea", False, "messaging",
-      placeholder="e.g. \"Sonakshi Sinha's Trusted Brand\" on top in every frame"),
-    f("hook_ideas", "Hook / concept ideas from the client", "textarea", False, "messaging"),
+    f("offer", "Offer / price to show", "text", False, "messaging", placeholder="e.g. MRP ₹699 ₹299 (57% off)"),
+    f("cta", "Call to action", "select", True, "messaging", options=CTAS, default="Shop now"),
+    f("cta_other", "Your call to action", "text", True, "messaging", show_if={"cta": ["Other"]}),
+    f("mandatory_text", "Must-show text", "text", False, "messaging",
+      placeholder="e.g. \"Sonakshi Sinha's Trusted Brand\" in every frame"),
 
-    f("design_style", "Design style", "select", False, "visual",
-      options=["Brand theme", "Minimal / premium", "Bold / loud", "Lifestyle", "UGC / native", "Festive", "Other"]),
-    f("references", "Reference creatives (links)", "urls", True, "visual",
-      help="Pinterest pins, Instagram posts or competitor ads. Good references mean fewer revisions."),
-    f("elements_highlight", "Elements to highlight", "textarea", False, "visual",
-      placeholder="e.g. the product, key benefits, lifestyle shots, before and after"),
+    f("design_style", "Style", "select", False, "visual",
+      options=["Brand theme", "Minimal / premium", "Bold / loud", "Lifestyle", "UGC / native", "Festive"]),
+    f("references", "Reference creatives (links)", "urls", False, "visual",
+      help="Instagram posts, competitor ads or Pinterest pins."),
 
-    f("compliance", "Compliance & legal (disclaimers, certifications)", "textarea", False, "approvals",
-      placeholder="e.g. Apply 10-15 min before bed · Patch test first"),
-    f("dos_donts", "Client do's & don'ts", "textarea", False, "approvals"),
-    f("approver", "Authorised approver (name + channel)", "text", True, "approvals",
-      placeholder="e.g. Priya (Brand manager), WhatsApp"),
+    f("rules", "Claims, disclaimers, do's & don'ts", "textarea", False, "approvals",
+      placeholder="e.g. Don't say 'cure'. Show 'Patch test first'. No competitor names."),
+    f("approver", "Who approves on the client side", "text", True, "approvals",
+      placeholder="e.g. Priya (Brand manager)", help="Filled in from the client's contact. Change it if someone else signs off."),
 ]
 
 MODEL_FIELDS = [
     f("model_needed", "Model / person on screen", "select", True, "creative",
       options=["Yes", "No (product only)", "Hands only"]),
-    f("model_origin", "Model: Indian or foreign", "select", True, "creative", options=["Indian", "Foreign", "Any"],
+    f("model_origin", "Model", "select", True, "creative", options=["Indian", "Foreign"], default="Indian",
       show_if={"model_needed": ["Yes"]}),
-    f("model_gender", "Model gender", "select", True, "creative", options=["Female", "Male", "Any", "Both"],
+    f("model_gender", "Gender", "select", True, "creative", options=["Female", "Male", "Male + Female"],
       show_if={"model_needed": ["Yes"]}),
-    f("model_age", "Model age range", "text", True, "creative", placeholder="e.g. 25-30",
+    f("model_age", "Age range", "select", True, "creative", options=["18-24", "25-34", "35-44", "45+"],
       show_if={"model_needed": ["Yes"]}),
     f("model_look", "Look, wardrobe & vibe", "text", False, "creative",
       placeholder="e.g. casual creator in comfy night clothes", show_if={"model_needed": ["Yes"]}),
-    f("background", "Preferred background / setting", "text", False, "creative", placeholder="e.g. cosy bedroom at night"),
+]
+
+LANGUAGE_FIELDS = [
+    f("language", "Language", "select", True, "creative", options=LANGUAGES, default="Hinglish"),
+    f("language_other", "Which language?", "text", True, "creative", show_if={"language": ["Other"]}),
 ]
 
 TYPES: dict[str, dict] = {
     "ai_ugc": {
         "label": "AI UGC Video", "short": "AI UGC", "kind": "video", "unit": "video", "scene_label": "Scene",
-        "desc": "Creator-style AI reels, from script to final video. Vertical 9:16 with a Hindi or English voiceover.",
+        "desc": "Creator-style AI reels, from script to final video.",
         "tiers": [
             {"id": "quick", "label": "Quick Cut", "max_sec": 25, "script_approval": False, "hooks": 0, "revisions": 1, "tat": "1-2 working days"},
             {"id": "story", "label": "Story Cut", "max_sec": 35, "script_approval": True, "hooks": 0, "revisions": 1, "tat": "up to 3 working days"},
             {"id": "director", "label": "Director's Cut", "max_sec": 50, "script_approval": True, "hooks": 2, "revisions": 1, "tat": "up to 4 working days"},
             {"id": "studio", "label": "Studio Cut", "max_sec": 60, "script_approval": True, "hooks": 2, "revisions": 2, "tat": "up to 5 working days"},
         ],
-        "defaults": {"sizes": ["9:16 (Reel / Story)"], "file_format": "MP4"},
+        "defaults": {"sizes": "9:16 (Reel / Story)"}, "fixed": {"file_format": "MP4"},
         "fields": [
-            f("duration_sec", "Max duration (seconds)", "number", True, "format", min=5, max=60),
-            f("file_format", "File format", "select", True, "format", options=["MP4", "MOV"]),
             f("vo_style", "Delivery style", "select", True, "creative",
-              options=["Model lip-sync (talks to camera)", "Narration (background VO)", "Mix of both", "No VO (music + text)"],
-              help="Lip-sync: the creator speaks to camera. Narration: a voiceover plays over the visuals."),
-            f("language", "Language", "select", True, "creative", options=LANGUAGES),
-            f("voice", "Voice", "select", False, "creative", options=["Female", "Male", "Match the model"]),
-            f("pronunciation", "Brand name pronunciation (for VO)", "text", True, "creative",
-              placeholder='e.g. "Doc-tor Vay-da"'),
-            f("subtitles", "Subtitles", "toggle", True, "creative"),
+              options=["Model lip-sync (talks to camera)", "Narration (background VO)", "Mix of both", "No VO (music + text)"]),
+            *LANGUAGE_FIELDS,
             *MODEL_FIELDS,
+            f("voice", "Voice", "select", True, "creative", options=["Female", "Male", "Male + Female"],
+              show_if={"model_needed": ["No (product only)", "Hands only"]},
+              help="With a model on screen, the voice follows the model's gender."),
+            f("pronunciation", "Brand name pronunciation (for VO)", "text", True, "creative", audio=True,
+              placeholder='e.g. "Doc-tor Vay-da"', help="Type it the way it sounds, or record it."),
+            f("subtitles", "Subtitles", "toggle", True, "creative"),
             f("music", "Background music", "text", False, "creative", placeholder="Mood or a track reference"),
-            f("script_direction", "Script direction / story idea", "textarea", False, "creative",
-              placeholder="e.g. a relatable 'one more reel' night routine, casual UGC tone, quick jump cuts"),
+            f("script_direction", "Creative direction", "textarea", False, "creative", audio=True,
+              placeholder="e.g. a relatable 'one more reel' night routine, casual UGC tone, quick jump cuts",
+              help="Type or record a rough idea. The writer uses it as a starting point."),
         ],
     },
     "static": {
         "label": "Static Creative", "short": "Static", "kind": "image", "unit": "creative", "scene_label": "Frame",
         "desc": "A single on-brand design for feed and story ads.",
         "tiers": [],
-        "defaults": {"sizes": ["1:1 (Square)", "4:5 (Feed portrait)", "9:16 (Reel / Story)"], "file_format": "JPG"},
+        "defaults": {"sizes": "4:5 (Feed portrait)"},
         "fields": [
-            f("file_format", "File format", "select", True, "format", options=["JPG", "PNG", "WEBP", "PDF"]),
+            f("file_format", "File format", "select", True, "format", options=["JPG", "PNG"], default="JPG"),
             f("headline", "Main headline / hook", "text", False, "creative", placeholder='"New Pillow. Same Sleep Struggle?"'),
             f("layout_idea", "Layout idea", "select", False, "creative",
               options=["Before / after", "Product hero", "Benefit callouts", "Offer-led", "Testimonial / review",
                        "Comparison", "Lifestyle", "Other"]),
-            f("language", "Copy language", "select", True, "creative", options=LANGUAGES),
+            *LANGUAGE_FIELDS,
             *MODEL_FIELDS,
+            f("script_direction", "Creative direction", "textarea", False, "creative", audio=True,
+              help="Type or record a rough idea. The writer uses it as a starting point."),
         ],
     },
     "carousel": {
         "label": "Carousel Creative", "short": "Carousel", "kind": "image", "unit": "carousel", "scene_label": "Slide",
         "desc": "A swipeable carousel of up to 5 slides that tells one story.",
         "tiers": [],
-        "defaults": {"sizes": ["1:1 (Square)"], "file_format": "JPG"},
+        "defaults": {"sizes": "1:1 (Square)"},
         "fields": [
             f("slides", "Slides per carousel", "number", True, "format", min=2, max=10),
-            f("file_format", "File format", "select", True, "format", options=["JPG", "PNG"]),
+            f("file_format", "File format", "select", True, "format", options=["JPG", "PNG"], default="JPG"),
             f("story_flow", "Story flow across slides", "textarea", False, "creative",
               placeholder="Slide 1 hook → 2 problem → 3 product → 4 proof → 5 offer"),
-            f("language", "Copy language", "select", True, "creative", options=LANGUAGES),
+            *LANGUAGE_FIELDS,
             *MODEL_FIELDS,
+            f("script_direction", "Creative direction", "textarea", False, "creative", audio=True,
+              help="Type or record a rough idea. The writer uses it as a starting point."),
         ],
     },
     "ai_catalogue": {
         "label": "AI Catalogue / 360° Video", "short": "Catalogue", "kind": "video", "unit": "SKU video", "scene_label": "Shot",
         "desc": "AI-made 360° product spins and catalogue-ready product visuals.",
         "tiers": [{"id": "standard", "label": "Standard"}, {"id": "premium", "label": "Premium"}],
-        "defaults": {"sizes": ["1:1 (Square)"], "file_format": "MP4"},
+        "defaults": {"sizes": "1:1 (Square)"}, "fixed": {"file_format": "MP4"},
         "fields": [
             f("skus", "SKUs / variants to cover", "textarea", True, "creative",
               placeholder="One per line: name, colour/size, SKU code", help="Each SKU is usually one deliverable."),
             f("catalogue_use", "Where the catalogue runs", "multi", True, "creative",
               options=["Meta catalogue ads", "Amazon", "Flipkart", "Myntra / Nykaa", "Website PDP", "Other"]),
-            f("duration_sec", "Duration (seconds)", "number", False, "format", min=3, max=30),
-            f("file_format", "File format", "select", True, "format", options=["MP4", "GIF", "JPG set", "PNG set"]),
             f("background", "Background", "select", True, "creative",
               options=["Plain white", "Brand colour", "Lifestyle scene", "Gradient", "Transparent"]),
             f("rotation", "Rotation / motion", "select", False, "creative",
@@ -205,12 +201,42 @@ def _empty(v) -> bool:
     return False
 
 
+def _filled(fd: dict, brief: dict) -> bool:
+    if fd["type"] == "toggle":
+        return brief.get(fd["key"]) is not None
+    if fd.get("audio") and brief.get(fd["key"] + "_audio"):
+        return True  # a voice note counts as an answer
+    return not _empty(brief.get(fd["key"]))
+
+
 def missing_fields(ctype: str, brief: dict) -> list[dict]:
     """Required fields still empty (only those currently visible)."""
     return [{"key": fd["key"], "label": fd["label"], "section": fd["section"], "asset": fd.get("asset", False)}
             for fd in type_fields(ctype)
-            if fd["required"] and visible(fd, brief)
-            and (brief.get(fd["key"]) is None if fd["type"] == "toggle" else _empty(brief.get(fd["key"])))]
+            if fd["required"] and visible(fd, brief) and not _filled(fd, brief)]
+
+
+def specs(ctype: str, tier: str) -> dict:
+    """Values that follow from the creative type and package, so nobody has to type them."""
+    t = TYPES[ctype]
+    out = dict(t.get("fixed", {}))
+    tr = next((x for x in t["tiers"] if x["id"] == tier), None)
+    if tr and tr.get("max_sec"):
+        out["duration_sec"] = tr["max_sec"]
+    return out
+
+
+def defaults(ctype: str) -> dict:
+    out = {fd["key"]: fd["default"] for fd in type_fields(ctype) if "default" in fd}
+    return {**out, **TYPES[ctype].get("defaults", {})}
+
+
+def derive(ctype: str, tier: str, brief: dict) -> dict:
+    """Fill the automatic values: fixed specs, duration from the package and voice from the model."""
+    b = {**brief, **specs(ctype, tier)}
+    if b.get("model_needed") == "Yes" and b.get("model_gender") and any(fd["key"] == "voice" for fd in type_fields(ctype)):
+        b["voice"] = b["model_gender"]
+    return b
 
 
 def public_catalog() -> dict:

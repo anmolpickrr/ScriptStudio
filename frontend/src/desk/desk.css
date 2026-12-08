@@ -268,3 +268,34 @@
 .stepnum { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; background: var(--violet-soft); color: var(--violet-2); font: 700 12.5px var(--font); margin-right: 10px; vertical-align: 2px; }
 .desk .sub-h { margin: 22px 0 0; font-size: 13px; }
 .kempty { font-size: 12.5px; color: var(--text-3); margin: 0; padding: 10px 6px; text-align: center; border: 1px dashed var(--line-2); border-radius: 12px; }
+.auth-note.err { color: var(--st-changes); background: color-mix(in srgb, var(--st-changes) 10%, transparent); }
+.role-tag.r-writer { background: color-mix(in srgb, var(--st-script, #7c5cff) 15%, transparent); color: var(--st-script, #7c5cff); }
+.role-tag.r-production { background: color-mix(in srgb, var(--st-done, #1f9d55) 15%, transparent); color: var(--st-done, #1f9d55); }
+.role-tag.r-owner { background: var(--lime); color: var(--lime-ink); }
+.rolepick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.rolepick button { text-align: left; border: 1px solid var(--line-2); background: var(--s1); border-radius: 12px; padding: 10px 12px; cursor: pointer; color: var(--text); font: inherit; }
+.rolepick button b { display: block; font-size: 13.5px; }
+.rolepick button small { display: block; color: var(--text-2); font-size: 12px; margin-top: 2px; line-height: 1.35; }
+.rolepick button.on { border-color: var(--violet); box-shadow: 0 0 0 2px var(--violet-soft); }
+.linkbox { display: flex; gap: 8px; margin-top: 12px; }
+.linkbox input { flex: 1; min-width: 0; }
+@media (max-width: 560px) { .rolepick { grid-template-columns: 1fr; } }
+.roles-help.plain { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 3px; }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--violet-2); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+/* one-tap single choice (replaces short dropdowns) */
+.dchoice { display: flex; flex-wrap: wrap; gap: 6px; }
+.dchoice button { height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--inset); color: var(--text); font: 500 13.5px var(--font); cursor: pointer; transition: border-color .15s, background .15s; }
+.dchoice button:hover { border-color: var(--violet-line); }
+.dchoice button.on { background: var(--violet-soft); border-color: var(--violet); color: var(--violet-2); font-weight: 600; }
+.dchoice button:focus-visible { outline: none; box-shadow: 0 0 0 4px var(--violet-soft); }
+/* voice notes */
+.voicenote { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.voicenote audio, .playnote { height: 34px; max-width: 100%; }
+.voicenote .rec { color: var(--st-changes); border-color: var(--st-changes); }
+.recdot { width: 8px; height: 8px; border-radius: 50%; background: var(--st-changes); display: inline-block; animation: ping 1.4s infinite; }
+.autospecs { display: flex; flex-wrap: wrap; gap: 8px; }
+.autospecs .chip-meta b { color: var(--text); font-weight: 600; }
+.autospecs svg { width: 13px; height: 13px; color: var(--st-done); }
+dd .playnote { margin-top: 6px; display: inline-flex; }
+.stepper { display: flex; gap: 8px; align-items: center; max-width: 220px; } .stepper input { text-align: center; } .stepper .btn { width: 44px; justify-content: center; flex: none; }
+.brief-grid .autospecs { grid-column: 1 / -1; }
