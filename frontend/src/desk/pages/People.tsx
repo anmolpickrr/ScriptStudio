@@ -12,6 +12,7 @@ export default function People() {
   const toast = useToast();
   const [users, setUsers] = useState<DeskUser[] | null>(null);
   const [team, setTeam] = useState<TeamMember[]>([]);
+  const [uq, setUq] = useState("");
   const [edit, setEdit] = useState<DeskUser | "new" | null>(null);
   const [link, setLink] = useState<{ name: string; url: string; reset: boolean } | null>(null);
   const [member, setMember] = useState({ name: "", skill: "Designer" });
@@ -31,22 +32,27 @@ export default function People() {
     <>
       <div className="page-head"><div className="grow"><div className="eyebrow">Admin</div><h1>People & permissions</h1>
         <p>Invite your team and choose what each person can do. Clients don't need an account. They use the review link from the Clients page.</p></div>
-        <button className="btn primary" onClick={() => setEdit("new")}><Icon.plus /> Invite someone</button></div>
+        <button className="btn primary sm" onClick={() => setEdit("new")}><Icon.plus /> Invite someone</button></div>
 
-      <div className="grid2 top">
+      <div className="grid-people">
         <section className="card">
-          <h2>Team accounts</h2>
-          <ul className="roles-help small muted plain">{TEAM_ROLES.map((r) => <li key={r}><b>{ROLE_LABEL[r]}:</b> {ROLE_HELP[r]}</li>)}</ul>
-          <ul className="plist">{users.map((u) => (
-            <li key={u.id}><span className="grow"><b>{u.name}</b>{u.id === me.id && <small> (you)</small>}<small>{u.email}</small></span>
-              {u.owner && <span className="role-tag r-owner">Main admin</span>}
-              <span className={`role-tag r-${u.role}`}>{ROLE_LABEL[u.role]}</span>
-              {u.invited && <span className="chip-meta">Invite sent</span>}
-              {!u.active && <span className="chip-meta">No access</span>}
-              {!lockedOwner(u) && <>
-                <button className="btn ghost sm" onClick={() => sendLink(u)} title={u.invited ? "New invite link" : "Password reset link"} aria-label={u.invited ? `New invite link for ${u.name}` : `Password reset link for ${u.name}`}><Icon.link /></button>
-                <button className="btn ghost sm" onClick={() => setEdit(u)} aria-label={`Edit ${u.name}`}><Icon.edit /></button>
-              </>}</li>))}</ul>
+          <div className="sec-row"><h2>Team accounts <span className="badge count">{users.length}</span></h2>
+            <label className="dsearch" style={{ maxWidth: 260 }}><Icon.search /><input type="search" value={uq} onChange={(e) => setUq(e.target.value)} placeholder="Search name, email or role" aria-label="Search people" /></label></div>
+          <details className="roles-details small muted"><summary>What each role can do</summary><ul className="roles-help plain">{TEAM_ROLES.map((r) => <li key={r}><b>{ROLE_LABEL[r]}:</b> {ROLE_HELP[r]}</li>)}</ul></details>
+          <div className="dtable-scroll" style={{ margin: "8px -16px -14px" }}><table className="dtable">
+            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th aria-label="Actions" /></tr></thead>
+            <tbody>{users.filter((u) => { const ql = uq.trim().toLowerCase(); return !ql || `${u.name} ${u.email} ${ROLE_LABEL[u.role]}`.toLowerCase().includes(ql); }).map((u) => (
+              <tr key={u.id}>
+                <td><span className="dt-main">{u.name}</span>{u.id === me.id && <small>you</small>}</td>
+                <td className="dt-sub">{u.email}</td>
+                <td>{u.owner && <span className="role-tag r-owner">Main admin</span>} <span className={`role-tag r-${u.role}`}>{ROLE_LABEL[u.role]}</span></td>
+                <td className="dt-sub">{!u.active ? "No access" : u.invited ? "Invite sent" : "Active"}</td>
+                <td className="dt-act">{!lockedOwner(u) && <>
+                  <button className="btn ghost xs" onClick={() => sendLink(u)} title={u.invited ? "New invite link" : "Password reset link"} aria-label={u.invited ? `New invite link for ${u.name}` : `Password reset link for ${u.name}`}><Icon.link /></button>
+                  <button className="btn ghost xs" onClick={() => setEdit(u)} aria-label={`Edit ${u.name}`}><Icon.edit /></button>
+                </>}</td>
+              </tr>))}</tbody>
+          </table></div>
         </section>
         <section className="card">
           <h2>Production team</h2><p className="hint">The designers, editors and writers you assign work to. They don't need an account.</p>
@@ -57,7 +63,7 @@ export default function People() {
           </form>
           <ul className="plist">{team.map((m) => (
             <li key={m.id} className={m.active ? "" : "off"}><span className="grow"><b>{m.name}</b><small>{m.skill}</small></span>
-              <button className="btn ghost sm" onClick={() => desk.put(`/team/${m.id}`, { ...m, active: !m.active }).then(load)}>{m.active ? "Mark as away" : "Mark as available"}</button></li>))}</ul>
+              <button className="btn ghost xs" onClick={() => desk.put(`/team/${m.id}`, { ...m, active: !m.active }).then(load)}>{m.active ? "Mark as away" : "Mark as available"}</button></li>))}</ul>
         </section>
       </div>
       {edit && <UserModal u={edit === "new" ? undefined : edit} onClose={() => setEdit(null)}

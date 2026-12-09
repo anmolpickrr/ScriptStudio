@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Icon, Modal, PageSkeleton, Spinner, useToast } from "../../components/ui";
-import { Client, desk, Project } from "../api";
+import { Icon, Modal, PageSkeleton, Spinner, timeAgo, useToast } from "../../components/ui";
+import { Client, desk } from "../api";
 import { Empty } from "../components";
+
 
 export function clientLinkUrl(key: string) {
   return `${window.location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/desk/join#${encodeURIComponent(key)}`;
@@ -39,7 +40,7 @@ export function ClientForm({ initial, onDone }: { initial?: Client; onDone: (c?:
   );
 }
 
-export function ClientLinkButton({ c, onMade }: { c: Client; onMade?: () => void }) {
+export function ClientLinkButton({ c, onMade, small }: { c: Client; onMade?: () => void; small?: boolean }) {
   const toast = useToast();
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
@@ -50,7 +51,7 @@ export function ClientLinkButton({ c, onMade }: { c: Client; onMade?: () => void
     catch (e) { toast((e as Error).message, "error"); } finally { setBusy(false); }
   };
   return (<>
-    <button className="btn sm" onClick={make} disabled={busy}>{busy ? <Spinner /> : <Icon.link />} {c.has_link ? "New review link" : "Get review link"}</button>
+    <button className={`btn ${small ? "xs" : "sm"}`} onClick={make} disabled={busy} title={c.has_link ? "New review link" : "Get review link"}>{busy ? <Spinner /> : <Icon.link />} {small ? "Link" : c.has_link ? "New review link" : "Get review link"}</button>
     {link && (
       <Modal title={`Review link for ${c.name}`} onClose={() => setLink("")} actions={<button className="btn primary" onClick={() => navigator.clipboard?.writeText(link).then(() => toast("Link copied", "ok"), () => toast("Your browser blocked copying. Select the link and copy it.", "error"))}><Icon.copy /> Copy link</button>}>
         <p className="muted">Send this link to {c.contact_name || "the client"}. It opens {c.name}'s projects so they can review and approve scripts, with no password needed.</p>
@@ -63,33 +64,44 @@ export function ClientLinkButton({ c, onMade }: { c: Client; onMade?: () => void
 
 export default function Clients() {
   const [clients, setClients] = useState<Client[] | null>(null);
-  const [projects, setProjects] = useState<Project[]>([]);
   const [edit, setEdit] = useState<Client | "new" | null>(null);
-  const load = () => { desk.get<Client[]>("/clients").then(setClients); desk.get<Project[]>("/projects").then(setProjects); };
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState<"name" | "open" | "last">("name");
+  const load = () => { desk.get<Client[]>("/clients").then(setClients); };
   useEffect(load, []);
   if (!clients) return <PageSkeleton />;
+  const ql = q.trim().toLowerCase();
+  const rows = clients.filter((c) => !ql || [c.name, c.category, c.contact_name, c.contact_email, c.contact_phone].some((v) => v?.toLowerCase().includes(ql)))
+    .sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : sort === "open" ? (b.stats?.open ?? 0) - (a.stats?.open ?? 0) : (b.stats?.last || "").localeCompare(a.stats?.last || ""));
   return (
     <>
-      <div className="page-head"><div className="grow"><h1>Clients</h1><p>Your brands, their contacts and their private review links.</p></div>
-        <button className="btn primary" onClick={() => setEdit("new")}><Icon.plus /> Add client</button></div>
+      <div className="page-head compact"><div className="grow"><h1>Clients</h1><p>{clients.length.toLocaleString("en-IN")} brand{clients.length === 1 ? "" : "s"}, their contacts and their private review links.</p></div>
+        <button className="btn primary sm" onClick={() => setEdit("new")}><Icon.plus /> Add client</button></div>
       {clients.length === 0 ? <Empty title="No clients yet"><p>Add your first client to start a brief for them.</p></Empty> : (
-        <div className="clientgrid">
-          {clients.map((c) => {
-            const ps = projects.filter((p) => p.client_id === c.id);
-            const waiting = ps.reduce((a, p) => a + p.summary.client_review, 0);
-            return (
-              <div className="card clientcard" key={c.id}>
-                <div className="row"><b className="grow" style={{ fontSize: 16 }}>{c.name}</b>{c.category && <span className="chip-meta">{c.category}</span>}</div>
-                <p className="small muted" style={{ margin: "6px 0 12px" }}>{[c.contact_name, c.contact_email, c.contact_phone].filter(Boolean).join(" · ") || "No contact details yet"}</p>
-                <p className="small" style={{ margin: "0 0 12px" }}>{ps.length} project{ps.length !== 1 ? "s" : ""}{waiting ? <> · <b>{waiting} pending approval</b></> : null}</p>
-                <div className="row">
-                  <Link className="btn sm primary" to={`/desk/briefs/new?client=${c.id}`}><Icon.plus /> New brief</Link>
-                  <ClientLinkButton c={c} onMade={load} />
-                  <button className="btn sm ghost" onClick={() => setEdit(c)}><Icon.edit /> Edit</button>
-                </div>
-              </div>
-            );
-          })}
+        <div className="card dtable-wrap">
+          <div className="dtable-tools">
+            <label className="dsearch"><Icon.search /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search brand, contact, email or phone" aria-label="Search clients" /></label>
+            <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort"><option value="name">Name A–Z</option><option value="open">Most open orders</option><option value="last">Recently active</option></select>
+            <span className="small muted">{rows.length.toLocaleString("en-IN")} shown</span>
+          </div>
+          <div className="dtable-scroll"><table className="dtable">
+            <thead><tr><th>Brand</th><th>Contact</th><th className="num">Orders</th><th className="num">Open</th><th className="num">With client</th><th>Last activity</th><th aria-label="Actions" /></tr></thead>
+            <tbody>{rows.map((c) => (
+              <tr key={c.id}>
+                <td><Link to={`/desk?client=${c.id}`} className="dt-main">{c.name}</Link>{c.category && <small>{c.category}</small>}</td>
+                <td className="dt-sub">{[c.contact_name, c.contact_email, c.contact_phone].filter(Boolean).join(" · ") || "—"}</td>
+                <td className="num">{c.stats?.orders ?? 0}</td><td className="num">{c.stats?.open ?? 0}</td>
+                <td className="num">{c.stats?.review ? <b className="dt-warn">{c.stats.review}</b> : 0}</td>
+                <td className="dt-sub">{c.stats?.last ? timeAgo(c.stats.last) : "—"}</td>
+                <td className="dt-act">
+                  <Link className="btn xs" to={`/desk/briefs/new?client=${c.id}`} title="New brief"><Icon.plus /> Brief</Link>
+                  <ClientLinkButton c={c} onMade={load} small />
+                  <button className="btn xs ghost" onClick={() => setEdit(c)} aria-label={`Edit ${c.name}`}><Icon.edit /></button>
+                </td>
+              </tr>))}
+              {!rows.length && <tr><td colSpan={7} className="dt-empty">No clients match “{q}”. <button className="linkbtn" onClick={() => setQ("")}>Clear search</button></td></tr>}
+            </tbody>
+          </table></div>
         </div>
       )}
       {edit && <Modal title={edit === "new" ? "Add a client" : `Edit ${edit.name}`} onClose={() => setEdit(null)} actions={null}>

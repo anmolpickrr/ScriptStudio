@@ -421,7 +421,10 @@ def public_client(c: dict) -> dict:
 
 @router.get("/clients")
 def list_clients(a: Actor = Depends(staff)):
-    return sorted((public_client(c) for c in get_store().list_docs("clients") if not c.get("archived")),
+    store = get_store()
+    n = get_index(store).client_counts()
+    zero = {"orders": 0, "open": 0, "review": 0, "last": ""}
+    return sorted(({**public_client(c), "stats": n.get(c["id"], zero)} for c in store.list_docs("clients") if not c.get("archived")),
                   key=lambda c: c["name"].lower())
 
 

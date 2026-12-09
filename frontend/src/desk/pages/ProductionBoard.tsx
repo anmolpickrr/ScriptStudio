@@ -59,13 +59,17 @@ export default function ProductionBoard() {
   const [who, setWho] = useState("");
   const [open, setOpen] = useState<Card | null>(null);
   const [showDone, setShowDone] = useState(false);
+  const [q, setQ] = useState("");
+  const [mode, setMode] = useState<"board" | "list">(() => (localStorage.getItem("desk:prodview") as "board" | "list") || "list");
+  useEffect(() => { localStorage.setItem("desk:prodview", mode); }, [mode]);
   const [counts, setCounts] = useState<OrderPage["counts"]>({});
   useEffect(() => {
     desk.get<Project[]>(`/projects?stages=ready,production${showDone ? ",delivered" : ""}&limit=500`).then(setProjects);
   }, [showDone]);
   useEffect(() => { desk.get<TeamMember[]>("/team").then(setTeam); desk.get<OrderPage>("/orders?size=1").then((d) => setCounts(d.counts)).catch(() => {}); }, []);
   const cards = useMemo(() => (projects || []).flatMap((p) => p.slots.filter((s) => s.status === "approved" && s.production).map((s) => ({ p, s })))
-    .filter((c) => !who || (who === "none" ? !c.s.production!.assignees?.length : c.s.production!.assignees?.includes(who))), [projects, who]);
+    .filter((c) => !who || (who === "none" ? !c.s.production!.assignees?.length : c.s.production!.assignees?.includes(who)))
+    .filter((c) => { const ql = q.trim().toLowerCase(); return !ql || `${c.p.client_name} ${c.p.title} ${c.s.title}`.toLowerCase().includes(ql); }), [projects, who, q]);
   if (!projects) return <PageSkeleton />;
   const pending = counts.review || 0;
   const revisions = counts.changes || 0;
@@ -74,10 +78,12 @@ export default function ProductionBoard() {
   const replace = (np: Project) => { setProjects((ps) => ps!.map((x) => x.id === np.id ? { ...np, client_name: x.client_name, kam_name: x.kam_name } : x)); setOpen((o) => o && { p: np, s: np.slots.find((s) => s.id === o.s.id)! }); };
   return (
     <>
-      <div className="page-head"><div className="grow"><div className="eyebrow">Production</div><h1>Production</h1>
+      <div className="page-head"><div className="grow"><div className="eyebrow">Step 4 of 4 · Production</div><h1>Production</h1>
         <p>Approved scripts, ready for your team. {pending + revisions > 0 ? `Still with clients: ${pending} order${pending === 1 ? "" : "s"} awaiting approval, ${revisions} with revisions.` : "Nothing is waiting on clients right now."}</p></div>
         <div className="row">
-          <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Filter by team member" style={{ width: 200 }}>
+          <label className="dsearch" style={{ width: 240, flex: "none" }}><Icon.search /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search client, project, video" aria-label="Search production" /></label>
+          <div className="tabs seg-mini" role="tablist" style={{ margin: 0 }}>{(["list", "board"] as const).map((m) => <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>{m === "list" ? "List" : "Board"}</button>)}</div>
+          <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Filter by team member" style={{ width: 170, height: 32 }}>
             <option value="">Whole team</option><option value="none">Unassigned</option>{team.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
           <label className="row small"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show delivered</label>
@@ -86,6 +92,24 @@ export default function ProductionBoard() {
       <div className="prod-layout">
       <div className="prod-main">
       {cards.length === 0 && !who ? <Empty title="Nothing approved yet" icon={<Icon.board />}><p>When a client approves a script, it shows up here under Ready for production.</p></Empty> : (
+        mode === "list" ? (
+        <div className="card dtable-wrap"><div className="dtable-scroll"><table className="dtable">
+          <thead><tr><th>Client</th><th>Project · video</th><th>Status</th><th>Assigned</th><th>Due</th><th>Approved</th></tr></thead>
+          <tbody>{cols.flatMap((col) => cards.filter((c) => c.s.production!.status === col).sort((a, b) => (a.s.production!.due || "9").localeCompare(b.s.production!.due || "9"))).map(({ p, s }) => {
+            const pr = s.production!;
+            return (
+              <tr key={s.id} onClick={() => setOpen({ p, s })} style={{ cursor: "pointer" }}>
+                <td><span className="dt-main">{p.client_name}</span></td>
+                <td className="dt-sub">{p.title} · {s.title}</td>
+                <td><Pill k={`p_${pr.status}`}>{PROD_LABEL[pr.status]}</Pill></td>
+                <td className="dt-sub">{pr.assignees?.length ? pr.assignees.map((a) => names[a] || "?").join(", ") : pr.status !== "delivered" ? <span className="dt-warn">Unassigned</span> : "—"}</td>
+                <td className={pr.due && overdue(pr.due) && pr.status !== "delivered" ? "dt-warn" : "dt-sub"}>{pr.due ? fmtDate(pr.due) : "—"}</td>
+                <td className="dt-sub">{s.approved_at ? timeAgo(s.approved_at) : "—"}</td>
+              </tr>);
+          })}
+          {!cards.length && <tr><td colSpan={6} className="dt-empty">Nothing matches. <button className="linkbtn" onClick={() => { setQ(""); setWho(""); }}>Clear filters</button></td></tr>}
+          </tbody></table></div></div>
+        ) :
         <div className="kanban">
           {cols.map((col) => {
             const list = cards.filter((c) => c.s.production!.status === col).sort((a, b) => (a.s.production!.due || "9").localeCompare(b.s.production!.due || "9"));

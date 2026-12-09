@@ -225,6 +225,14 @@ class OrderIndex:
             q += " WHERE " + " AND ".join(w)
         return self._all(q + " ORDER BY at DESC LIMIT ?", [*a, max(1, min(200, limit))])
 
+    def client_counts(self) -> dict:
+        """Orders per client, open ones and ones waiting on the client, in one grouped query."""
+        rows = self._all("SELECT client_id, COUNT(*) AS n, "
+                         "SUM(CASE WHEN stage NOT IN ('delivered','draft') THEN 1 ELSE 0 END) AS open, "
+                         "SUM(CASE WHEN stage = 'review' THEN 1 ELSE 0 END) AS review, MAX(updated_at) AS last "
+                         "FROM desk_orders WHERE deleted = 0 GROUP BY client_id")
+        return {r["client_id"]: {"orders": int(r["n"]), "open": int(r["open"] or 0), "review": int(r["review"] or 0), "last": r["last"] or ""} for r in rows}
+
     def report(self, since: str) -> dict:
         """Real numbers only: what was requested, approved and delivered, and how long it took."""
         day = lambda col: self._all(f"SELECT SUBSTR({col}, 1, 10) AS d, COUNT(*) AS n FROM desk_orders "

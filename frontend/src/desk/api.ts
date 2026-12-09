@@ -100,7 +100,7 @@ export interface Project {
 }
 export interface GenRun { job_id: string; n: number; option_id: string; status: "queued" | "running" | "done" | "failed"; step?: string; slot_id: string; slot: string }
 export interface Generation { runs: GenRun[]; running: boolean; done: number; failed: number; total: number }
-export interface Client { id: string; name: string; website?: string; category?: string; contact_name?: string; contact_email?: string; contact_phone?: string; notes?: string; has_link?: boolean; created_at?: string }
+export interface Client { id: string; name: string; website?: string; category?: string; contact_name?: string; contact_email?: string; contact_phone?: string; notes?: string; has_link?: boolean; created_at?: string; stats?: { orders: number; open: number; review: number; last: string } }
 export interface DeskUser { id: string; name: string; email: string; role: Role; active: boolean; created_at: string; perms?: Perm[]; owner?: boolean; invited?: boolean; invite_key?: string }
 export interface TeamMember { id: string; name: string; skill: string; active: boolean }
 
