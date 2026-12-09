@@ -281,6 +281,13 @@ def test_orders_index_bulk_reports_and_platform_sync(c):
     assert p["brief"]["platforms"] == "YouTube" and p["brief"]["sizes"] == "16:9 (Landscape)"  # only one fits: picked
     p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"platforms": "YouTube Shorts", "sizes": "16:9 (Landscape)"}}))
     assert p["brief"]["sizes"] == "9:16 (Reel / Story)"
+    # subtitle language is asked only when subtitles are on, and "Other" asks which
+    p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"subtitles": False}}))
+    assert "subtitle_language" not in {m["key"] for m in p["missing"]}
+    p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"subtitles": True, "subtitle_language": "Other"}}))
+    assert "subtitle_language_other" in {m["key"] for m in p["missing"]}
+    p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"subtitle_language": "English"}}))
+    assert not {"subtitle_language", "subtitle_language_other"} & {m["key"] for m in p["missing"]}
     # Custom size is offered for every platform, kept when chosen, and then asks for the size
     p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"sizes": "Custom size"}}))
     assert p["brief"]["sizes"] == "Custom size" and "custom_size" in {m["key"] for m in p["missing"]}

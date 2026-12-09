@@ -89,6 +89,9 @@ format fits it is chosen automatically, and changing the platform clears a forma
 **Custom size** is always offered last, for any platform; picking it asks for the size (pixels or a ratio) as a
 required field. It is never chosen automatically.
 
+When **Subtitles** is Yes, the brief also asks for the **subtitle language** (default: same as the voiceover;
+"Other" asks which).
+
 ## Brief forms
 
 `backend/app/desk/catalog.py` defines every creative type (AI UGC Video with the four reel packages, Static,

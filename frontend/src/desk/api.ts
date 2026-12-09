@@ -50,7 +50,7 @@ export const can = (me: Me, p: Perm) => (me.perms || []).includes(p);
 export type FieldType = "text" | "textarea" | "url" | "urls" | "select" | "multi" | "number" | "date" | "toggle" | "checklist";
 export interface Field {
   key: string; label: string; type: FieldType; required: boolean; section: string; options?: string[];
-  help?: string; placeholder?: string; asset?: boolean; min?: number; max?: number; show_if?: Record<string, string[]>;
+  help?: string; placeholder?: string; asset?: boolean; min?: number; max?: number; show_if?: Record<string, (string | boolean)[]>;
   audio?: boolean; default?: string; tier_options?: Record<string, string[]>; depends_on?: string; option_map?: Record<string, string[]>;
 }
 /** A select's choices right now: narrowed by package and by the field it depends on (same rule as the server). */
@@ -130,7 +130,7 @@ export function fmtDate(d: string) {
 export function overdue(d: string) { return !!d && d < new Date().toISOString().slice(0, 10); }
 
 export function visibleField(f: Field, brief: Record<string, unknown>) {
-  return !f.show_if || Object.entries(f.show_if).every(([k, vals]) => vals.includes(String(brief[k] ?? "")));
+  return !f.show_if || Object.entries(f.show_if).every(([k, vals]) => vals.map(String).includes(String(brief[k] ?? "")));
 }
 export function isEmpty(v: unknown) {
   if (v === undefined || v === null) return true;
