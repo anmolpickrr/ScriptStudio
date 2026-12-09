@@ -754,3 +754,41 @@ dd .playnote { margin-top: 6px; display: inline-flex; }
 .ddp-today:hover { background: var(--accent); color: #fff; }
 :root.desk-mode[data-theme="dark"] .ddp-today { color: var(--violet); } :root.desk-mode[data-theme="dark"] .ddp-today:hover { color: #fff; }
 .drail.full .drail-group + .drail-group .drail-label { padding-left: 8px; }
+
+/* brand colours: primary and secondary rows of swatches, and colours pulled from a file */
+.dpal { display: flex; flex-direction: column; gap: 10px; }
+.dpal-row { display: flex; align-items: flex-start; gap: 12px; }
+.dpal-l { flex: none; width: 82px; padding-top: 9px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.dpal-swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+.dpal-chip { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 6px 0 4px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--s1); font: 600 12.5px var(--font); font-variant-numeric: tabular-nums; }
+.dpal-chip > button { width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--text-3); cursor: pointer; }
+.dpal-chip > button:hover { background: var(--s3); color: var(--text); } .dpal-chip > button svg { width: 13px; height: 13px; }
+.dpal-sw { position: relative; flex: none; width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); cursor: pointer; overflow: hidden; display: grid; place-items: center; }
+.dpal-sw input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; border: 0; padding: 0; }
+.dpal-sw.add { background: var(--accent-soft); color: var(--accent); box-shadow: none; } .dpal-sw.add svg { width: 15px; height: 15px; }
+.dpal-add { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 4px; border-radius: 999px; border: 1px dashed var(--line-3); }
+:root.desk-mode .dpal-add input[type=text] { width: 92px; height: 30px; border: 0; background: transparent; box-shadow: none; padding: 0 6px; font: 500 12.5px var(--font); }
+.dpal-file { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-left: 94px; }
+.dpal-found { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; margin-left: 94px; border-radius: 14px; background: var(--s2); border: 1px solid var(--line); }
+.dpal-pick { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 6px; border-radius: 999px; background: var(--s1); border: 1px solid var(--line); font: 600 12px var(--font); }
+.dpal-pick i, .dpal-tag i { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
+.dpal-pick button { height: 24px; padding: 0 9px; border-radius: 999px; border: 0; background: var(--accent-soft); color: var(--accent); font: 600 11px var(--font); cursor: pointer; }
+.dpal-pick button:disabled { opacity: .4; cursor: default; }
+.dpal-view { display: flex; flex-direction: column; gap: 6px; } .dpal-view > span { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dpal-view small { width: 70px; font-size: 11.5px; color: var(--text-3); }
+.dpal-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) { .dpal-row { flex-direction: column; gap: 6px; } .dpal-l { padding-top: 0; } .dpal-file, .dpal-found { padding-left: 0; margin-left: 0; } }
+
+/* dictation and formatted text */
+.dictate { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.dictate .btn.rec { color: var(--st-changes); border-color: var(--st-changes); }
+.dictate-live { flex: 1 1 200px; min-width: 0; font-size: 12.5px; color: var(--text-3); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dictate-help { flex-basis: 100%; font-size: 12.5px; color: var(--text-2); }
+.dictate-help summary { cursor: pointer; color: var(--accent); font-weight: 600; width: max-content; }
+.dictate-help ul { margin: 6px 0; padding-left: 18px; } .dictate-help p { margin: 0; color: var(--text-3); }
+.rpreview { margin-top: 10px; padding: 12px 14px; border-radius: 14px; background: var(--s2); border: 1px solid var(--line); }
+.rtext { font-size: 13.5px; line-height: 1.55; }
+.rtext p { margin: 0 0 6px; } .rtext ul { margin: 0 0 8px; padding-left: 20px; } .rtext li { margin: 2px 0; }
+.rtext h5 { margin: 10px 0 4px; font: 600 14px var(--display); color: var(--text); } .rtext h5:first-child { margin-top: 4px; }
+.rtext strong { font-weight: 700; color: var(--text); }
+.rtext .rhl { background: color-mix(in srgb, #ffd43b 55%, transparent); color: inherit; padding: 0 3px; border-radius: 4px; }

@@ -15,6 +15,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import threading
 import os
@@ -486,6 +487,29 @@ class ProjectUpdate(BaseModel):
     kam_id: Optional[str] = None
 
 
+_HEX = re.compile(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b")
+
+
+def _clean_palette(v) -> dict:
+    """Brand colours as {primary: [...], secondary: [...]} of #hex codes. Older briefs kept a plain text list: its
+    codes become the primary colours."""
+    if isinstance(v, str):
+        v = {"primary": _HEX.findall(v), "secondary": []}
+    if not isinstance(v, dict):
+        return {}
+    out = {}
+    for k in ("primary", "secondary"):
+        seen = []
+        for x in v.get(k) or []:
+            m = _HEX.fullmatch(str(x).strip())
+            c = m.group(0).upper() if m else ""
+            if c and c not in seen:
+                seen.append(c)
+        if seen:
+            out[k] = seen[:8]
+    return out
+
+
 def _clean_brief(ctype: str, brief: dict) -> dict:
     known = {fd["key"]: fd for fd in catalog.type_fields(ctype)}
     out = {}
@@ -500,6 +524,8 @@ def _clean_brief(ctype: str, brief: dict) -> dict:
             v = [str(x).strip()[:600] for x in (v or []) if str(x).strip()][:30] if isinstance(v, list) else []
         elif t == "toggle":
             v = None if v is None else bool(v)
+        elif t == "palette":
+            v = _clean_palette(v)
         elif t == "number":
             try:
                 v = None if v in ("", None) else max(fd.get("min", 0), min(fd.get("max", 10_000), int(v)))

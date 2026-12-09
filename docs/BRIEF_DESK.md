@@ -92,6 +92,15 @@ required field. It is never chosen automatically.
 AI UGC packages show their length as "up to" (Quick Cut up to 25s and so on). The **Custom** package has no set
 length: the brief then asks for the video length in seconds (required).
 
+**Brand colours** has Primary and Secondary rows: pick a colour, type a hex code, or pull colours from an image
+(palette, logo or brand-guide screenshot; the main colours are found in the browser, nothing is uploaded).
+Older briefs that kept a typed list show those codes as primary colours.
+
+**Creative direction** can be dictated: words appear as they are spoken and spoken commands format them
+("pointer", "new section …", "bold … end bold", "highlight … end highlight", "colour red … end colour", "new line",
+"full stop"). Spacing and capitals are tidied as you go; a preview shows the result. Dictation uses the browser's
+speech recognition (Chrome, Edge, Safari); in Chrome the audio is processed by Google's speech service.
+
 When **Subtitles** is Yes, the brief also asks for the **subtitle language** (default: same as the voiceover;
 "Other" asks which).
 

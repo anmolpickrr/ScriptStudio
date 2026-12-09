@@ -1,0 +1,292 @@
+// Brand colours (primary and secondary, or pulled from a file) and voice dictation with spoken formatting commands.
+import { Fragment, ReactNode, useEffect, useRef, useState } from "react";
+import { Icon, useToast } from "../components/ui";
+
+// ------------------------------------------------------------------ colours
+
+export type Palette = { primary?: string[]; secondary?: string[] };
+const HEX = /#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi;
+
+/** Briefs saved before the colour picker kept a plain list such as "#1B5E20, #F5F0E6": read those as primary colours. */
+export function toPalette(v: unknown): Palette {
+  if (typeof v === "string") return { primary: (v.match(HEX) || []).map((x) => x.toUpperCase()), secondary: [] };
+  if (v && typeof v === "object") return v as Palette;
+  return {};
+}
+const full = (c: string) => (c.length === 4 ? `#${c[1]}${c[1]}${c[2]}${c[2]}${c[3]}${c[3]}` : c).toUpperCase();
+
+export function PaletteInput({ value, onChange, id }: { value: unknown; onChange: (v: Palette) => void; id: string }) {
+  const toast = useToast();
+  const p = toPalette(value);
+  const file = useRef<HTMLInputElement>(null);
+  const [found, setFound] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof Palette, list: string[]) => onChange({ primary: p.primary || [], secondary: p.secondary || [], [k]: list });
+  const extract = async (f: File) => {
+    setBusy(true);
+    try {
+      const cols = await coloursFromFile(f);
+      if (!cols.length) throw new Error("No colours found in that file. Try a PNG or JPG of the palette.");
+      setFound(cols);
+      if (!(p.primary || []).length && !(p.secondary || []).length) {
+        onChange({ primary: cols.slice(0, 2), secondary: cols.slice(2, 5) });
+        toast(`Found ${cols.length} colours. The main two are set as primary.`, "ok");
+      }
+    } catch (e) { toast((e as Error).message, "error"); } finally { setBusy(false); if (file.current) file.current.value = ""; }
+  };
+  const all = [...(p.primary || []), ...(p.secondary || [])];
+  return (
+    <div className="dpal" id={id}>
+      {(["primary", "secondary"] as const).map((k) => (
+        <ColourRow key={k} label={k === "primary" ? "Primary" : "Secondary"} list={p[k] || []} onChange={(l) => set(k, l)} />
+      ))}
+      <div className="dpal-file">
+        <input ref={file} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && extract(e.target.files[0])} />
+        <button type="button" className="btn ghost sm" onClick={() => file.current?.click()} disabled={busy}><Icon.upload /> {busy ? "Reading the file…" : "Pull colours from a file"}</button>
+        <span className="hint" style={{ margin: 0 }}>A palette, logo or brand-guide screenshot (PNG, JPG, SVG or WebP).</span>
+      </div>
+      {found.length > 0 && (
+        <div className="dpal-found">
+          <span className="small muted">From the file. Click a colour to add it:</span>
+          <div className="dpal-swatches">
+            {found.map((c) => (
+              <span key={c} className="dpal-pick">
+                <i style={{ background: c }} />{c}
+                <button type="button" disabled={all.includes(c)} onClick={() => set("primary", [...(p.primary || []), c])}>Primary</button>
+                <button type="button" disabled={all.includes(c)} onClick={() => set("secondary", [...(p.secondary || []), c])}>Secondary</button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ColourRow({ label, list, onChange }: { label: string; list: string[]; onChange: (l: string[]) => void }) {
+  const [txt, setTxt] = useState("");
+  const add = (c: string) => { const h = full(c); if (!list.includes(h)) onChange([...list, h]); };
+  return (
+    <div className="dpal-row">
+      <span className="dpal-l">{label}</span>
+      <div className="dpal-swatches">
+        {list.map((c, i) => (
+          <span key={c} className="dpal-chip">
+            <label className="dpal-sw" style={{ background: c }} title="Change colour">
+              <input type="color" value={full(c)} aria-label={`${label} colour ${i + 1}`} onChange={(e) => onChange(list.map((x, j) => (j === i ? e.target.value.toUpperCase() : x)))} />
+            </label>
+            <span>{c}</span>
+            <button type="button" aria-label={`Remove ${c}`} onClick={() => onChange(list.filter((_, j) => j !== i))}><Icon.close /></button>
+          </span>
+        ))}
+        <span className="dpal-add">
+          <label className="dpal-sw add" title={`Pick a ${label.toLowerCase()} colour`}>
+            <Icon.plus /><input type="color" aria-label={`Pick a ${label.toLowerCase()} colour`} value="#6037D7" onChange={(e) => add(e.target.value)} />
+          </label>
+          <input type="text" value={txt} placeholder="Hex code" aria-label={`Type a ${label.toLowerCase()} colour code`} maxLength={7}
+            onChange={(e) => setTxt(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (/^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.test(txt.trim())) { add(txt.trim().startsWith("#") ? txt.trim() : `#${txt.trim()}`); setTxt(""); } } }}
+            onBlur={() => { if (/^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.test(txt.trim())) { add(txt.trim().startsWith("#") ? txt.trim() : `#${txt.trim()}`); setTxt(""); } }} />
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** The main colours of an image: pixels are bucketed, counted, and near-duplicates merged. Runs in the browser. */
+async function coloursFromFile(f: File): Promise<string[]> {
+  if (!f.type.startsWith("image/")) throw new Error("Use an image file: PNG, JPG, SVG or WebP.");
+  if (f.size > 15_000_000) throw new Error("That file is too large. Use one under 15 MB.");
+  // read as a data: URL (the site's security policy allows data: images, not blob: ones)
+  const url = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new Error("Couldn't read that file.")); r.readAsDataURL(f); });
+  {
+    const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Couldn't open that image.")); i.src = url; });
+    const s = Math.min(1, 160 / Math.max(img.naturalWidth || 160, img.naturalHeight || 160));
+    const w = Math.max(1, Math.round((img.naturalWidth || 160) * s)), h = Math.max(1, Math.round((img.naturalHeight || 160) * s));
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    const ctx = cv.getContext("2d")!; ctx.drawImage(img, 0, 0, w, h);
+    const d = ctx.getImageData(0, 0, w, h).data;
+    const n = new Map<number, [number, number, number, number]>();
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 128) continue; // skip transparent
+      const key = (d[i] >> 4 << 8) | (d[i + 1] >> 4 << 4) | (d[i + 2] >> 4);
+      const b = n.get(key) || [0, 0, 0, 0]; b[0] += d[i]; b[1] += d[i + 1]; b[2] += d[i + 2]; b[3]++; n.set(key, b);
+    }
+    const out: [number, number, number, number][] = [];
+    for (const [r, g, b, c] of [...n.values()].sort((a, z) => z[3] - a[3])) {
+      const col: [number, number, number, number] = [r / c, g / c, b / c, c];
+      const near = out.find((o) => Math.hypot(o[0] - col[0], o[1] - col[1], o[2] - col[2]) < 40);
+      if (near) near[3] += c; else out.push(col);
+      if (out.length >= 24) break;
+    }
+    return out.sort((a, z) => z[3] - a[3]).slice(0, 8)
+      .map(([r, g, b]) => `#${[r, g, b].map((x) => Math.round(x).toString(16).padStart(2, "0")).join("")}`.toUpperCase());
+  }
+}
+
+export function PaletteView({ value }: { value: unknown }) {
+  const p = toPalette(value);
+  return (
+    <span className="dpal-view">
+      {(["primary", "secondary"] as const).filter((k) => (p[k] || []).length).map((k) => (
+        <span key={k}><small>{k === "primary" ? "Primary" : "Secondary"}</small>{(p[k] || []).map((c) => <span key={c} className="dpal-tag"><i style={{ background: c }} />{c}</span>)}</span>
+      ))}
+    </span>
+  );
+}
+
+// ------------------------------------------------------------------ light formatting
+
+/** Text colours the voice command "colour <name>" understands. */
+export const TEXT_COLOURS: Record<string, string> = {
+  red: "#d13a4a", orange: "#e8590c", yellow: "#b7791f", green: "#138a63", blue: "#2f6fd6", purple: "#6037d7", violet: "#6037d7",
+  pink: "#d6336c", brown: "#8b5a2b", grey: "#6b7280", gray: "#6b7280", black: "#15161c",
+};
+
+/** Shows formatted text: "## " sections, "- " pointers, **bold**, ==highlight== and {red}coloured{/} words. Plain text shows as it was. */
+export function RichText({ text }: { text: string }) {
+  const blocks: ReactNode[] = [];
+  let list: string[] = [];
+  const flush = () => { if (list.length) { blocks.push(<ul key={`u${blocks.length}`}>{list.map((x, i) => <li key={i}>{inline(x)}</li>)}</ul>); list = []; } };
+  text.split("\n").forEach((ln) => {
+    const t = ln.trim();
+    if (/^[-•*]\s+/.test(t)) { list.push(t.replace(/^[-•*]\s+/, "")); return; }
+    flush();
+    if (/^#{1,3}\s+/.test(t)) blocks.push(<h5 key={`h${blocks.length}`}>{inline(t.replace(/^#{1,3}\s+/, ""))}</h5>);
+    else if (t) blocks.push(<p key={`p${blocks.length}`}>{inline(t)}</p>);
+  });
+  flush();
+  return <div className="rtext">{blocks}</div>;
+}
+
+function inline(s: string): ReactNode {
+  const out: ReactNode[] = [];
+  const re = /\*\*(.+?)\*\*|==(.+?)==|\{([a-z]+|#[0-9a-f]{3,6})\}(.+?)\{\/\}/gi;
+  let last = 0, m: RegExpExecArray | null, i = 0;
+  while ((m = re.exec(s))) {
+    if (m.index > last) out.push(s.slice(last, m.index));
+    if (m[1]) out.push(<strong key={i++}>{inline(m[1])}</strong>);
+    else if (m[2]) out.push(<mark key={i++} className="rhl">{inline(m[2])}</mark>);
+    else out.push(<span key={i++} style={{ color: TEXT_COLOURS[m[3].toLowerCase()] || m[3] }}>{inline(m[4])}</span>);
+    last = re.lastIndex;
+  }
+  if (last < s.length) out.push(s.slice(last));
+  return <Fragment>{out}</Fragment>;
+}
+
+export const hasFormatting = (s: string) => /(^|\n)\s*([-•*]|#{1,3})\s|\*\*.+?\*\*|==.+?==|\{[a-z#0-9]+\}.+?\{\/\}/i.test(s);
+
+/** Turns spoken words into formatted text. Commands: "pointer"/"next point"/"bullet", "new line", "new paragraph",
+ *  "new section <title>", "bold … end bold", "highlight … end highlight", "colour red … end colour",
+ *  and punctuation ("full stop", "comma", "question mark"). Everything else is kept as said. */
+export function formatSpeech(raw: string): string {
+  // a pause between phrases arrives as "\u0001": it ends a section title
+  let s = ` ${raw.replace(/[ \t]+/g, " ").trim()} `;
+  const W = (p: string) => new RegExp(`\\s+(?:${p})(?=\\s|$)`, "gi");
+  s = s.replace(/\s+(?:bold|make bold)\s+(.+?)\s+(?:end bold|stop bold|unbold)(?=\s|$)/gi, (_m, t) => ` **${t.trim()}** `);
+  s = s.replace(/\s+highlight\s+(.+?)\s+(?:end highlight|stop highlight)(?=\s|$)/gi, (_m, t) => ` ==${t.trim()}== `);
+  s = s.replace(/\s+colou?r\s+([a-z]+)\s+(.+?)\s+(?:end colou?r|stop colou?r)(?=\s|$)/gi,
+    (m, c, t) => (TEXT_COLOURS[c.toLowerCase()] ? ` {${c.toLowerCase()}}${t.trim()}{/} ` : m));
+  const CMD = "full stop|period|comma|question mark|pointer|bullet|next point|new point|new line|next line|new paragraph|new section|section|heading";
+  s = s.replace(new RegExp(`\\s+(?:new |add (?:a )?)?(?:section|heading)\\s+(.+?)(?:\\s+end (?:section|heading)|(?=\\s*\\u0001|\\s+(?:${CMD})(?=\\s|$)|\\s*$))`, "gi"),
+    (_m, t: string) => {
+      const w = t.trim().split(/\s+/);
+      return w.length > 6 ? `\n\n## ${w.slice(0, 4).join(" ")}\n${w.slice(4).join(" ")} ` : `\n\n## ${t.trim()}\n`;
+    });
+  s = s.replace(/\u0001/g, " ");
+  s = s.replace(W("full stop|period"), ".").replace(W("comma"), ",").replace(W("question mark"), "?")
+    .replace(W("exclamation (?:mark|point)"), "!").replace(W("colon"), ":");
+  s = s.replace(W("new paragraph"), "\n\n").replace(W("new line|next line"), "\n");
+  s = s.replace(W("(?:add (?:a )?)?(?:pointer|bullet(?: point)?|next point|new point)"), "\n- ");
+  return tidy(s);
+}
+
+/** Spacing, capitals and structure: one space between words, a capital at the start of each sentence, pointer
+ *  and section, no space before punctuation, and a blank line around sections. */
+export function tidy(s: string): string {
+  const lines = s.replace(/[ \t]+/g, " ").replace(/ ([.,?!:])/g, "$1").split("\n").map((l) => l.trim());
+  const out: string[] = [];
+  for (const l of lines) {
+    if (/^[.,?!:]+$/.test(l)) { const j = out.map((x) => x !== "").lastIndexOf(true); if (j >= 0 && !/^## /.test(out[j])) out[j] += l; continue; }
+    if (!l) { if (out.length && out[out.length - 1] !== "") out.push(""); continue; }
+    const cap = (x: string) => x.replace(/^((?:\*\*|==|\{[a-z#0-9]+\})?)([a-z])/, (_m, a, b) => a + b.toUpperCase())
+      .replace(/([.?!]\s+(?:\*\*|==|\{[a-z#0-9]+\})?)([a-z])/g, (_m, a, b) => a + b.toUpperCase());
+    if (/^#{1,3} /.test(l)) { if (out.length && out[out.length - 1] !== "") out.push(""); out.push(`## ${cap(l.replace(/^#{1,3} /, ""))}`); out.push(""); continue; }
+    if (/^- ?/.test(l) && l.length > 1) { out.push(`- ${cap(l.replace(/^- ?/, ""))}`); continue; }
+    out.push(cap(l));
+  }
+  while (out.length && out[out.length - 1] === "") out.pop();
+  while (out.length && out[0] === "") out.shift();
+  return out.join("\n");
+}
+
+// ------------------------------------------------------------------ dictation
+
+type Rec = { start: () => void; stop: () => void; abort: () => void; continuous: boolean; interimResults: boolean; lang: string;
+  onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null; onend: (() => void) | null };
+const SR = (): (new () => Rec) | null => {
+  const w = window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec };
+  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
+};
+export const canDictate = () => !!SR();
+
+/** Live dictation into a text field: words appear as they are spoken and formatting commands are applied. */
+export function Dictate({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const toast = useToast();
+  const [on, setOn] = useState(false);
+  const [heard, setHeard] = useState("");
+  const rec = useRef<Rec | null>(null);
+  const base = useRef("");
+  const finals = useRef("");
+  const want = useRef(false);
+  useEffect(() => () => { want.current = false; rec.current?.abort(); }, []);
+  const write = (interim: string) => {
+    const spoken = formatSpeech(`${finals.current} ${interim}`);
+    onChange(base.current ? (spoken ? `${base.current}\n\n${spoken}` : base.current) : spoken);
+  };
+  const start = () => {
+    const C = SR();
+    if (!C) return;
+    const r = new C();
+    r.continuous = true; r.interimResults = true; r.lang = "en-IN";
+    r.onresult = (e) => {
+      let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) finals.current += ` ${t} \u0001`; else interim += ` ${t}`;
+      }
+      setHeard(interim.trim());
+      write(interim);
+    };
+    r.onerror = (e) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") { want.current = false; toast("Allow the microphone for this site to dictate.", "error"); }
+      else if (e.error !== "no-speech" && e.error !== "aborted") toast("Dictation stopped. Try again.", "error");
+    };
+    r.onend = () => { if (want.current) { try { r.start(); } catch { setOn(false); } } else { setOn(false); setHeard(""); } };
+    base.current = value.trim(); finals.current = "";
+    want.current = true; rec.current = r; r.start(); setOn(true);
+  };
+  const stop = () => { want.current = false; rec.current?.stop(); write(""); setHeard(""); };
+  if (!canDictate()) return null;
+  return (
+    <div className={`dictate ${on ? "on" : ""}`}>
+      <button type="button" className={`btn sm ${on ? "rec" : ""}`} onClick={on ? stop : start} aria-pressed={on}>
+        {on ? <><span className="recdot" /> Stop dictation</> : <><Icon.mic /> Dictate</>}
+      </button>
+      {on && <span className="dictate-live" aria-live="polite">{heard ? `“${heard}”` : "Listening…"}</span>}
+      {!on && value.trim() && <button type="button" className="btn ghost sm" onClick={() => onChange(tidy(value))}>Tidy up</button>}
+      <details className="dictate-help">
+        <summary>What can I say?</summary>
+        <ul>
+          <li><b>“pointer”</b> or <b>“next point”</b> starts a bullet point</li>
+          <li><b>“new section</b> Hook<b>”</b> adds a section heading</li>
+          <li><b>“bold</b> … <b>end bold”</b>, <b>“highlight</b> … <b>end highlight”</b></li>
+          <li><b>“colour red</b> … <b>end colour”</b> (red, orange, green, blue, purple, pink, grey)</li>
+          <li><b>“new line”</b>, <b>“new paragraph”</b>, <b>“full stop”</b>, <b>“comma”</b>, <b>“question mark”</b></li>
+        </ul>
+        <p>Spacing and capitals are fixed as you speak. Your words are kept as you said them.</p>
+      </details>
+    </div>
+  );
+}

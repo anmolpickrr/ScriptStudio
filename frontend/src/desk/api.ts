@@ -47,7 +47,7 @@ export interface Me { id: string; name: string; role: Role; email: string; clien
 /** What the signed-in person may do. The server enforces the same rules. */
 export const can = (me: Me, p: Perm) => (me.perms || []).includes(p);
 
-export type FieldType = "text" | "textarea" | "url" | "urls" | "select" | "multi" | "number" | "date" | "toggle" | "checklist";
+export type FieldType = "text" | "textarea" | "url" | "urls" | "select" | "multi" | "number" | "date" | "toggle" | "checklist" | "palette";
 export interface Field {
   key: string; label: string; type: FieldType; required: boolean; section: string; options?: string[];
   help?: string; placeholder?: string; asset?: boolean; min?: number; max?: number; show_if?: Record<string, (string | boolean)[]>;
@@ -136,6 +136,7 @@ export function isEmpty(v: unknown) {
   if (v === undefined || v === null) return true;
   if (typeof v === "string") return !v.trim();
   if (Array.isArray(v)) return !v.filter((x) => String(x).trim()).length;
+  if (typeof v === "object") return !Object.values(v as object).some((x) => (Array.isArray(x) ? x.length : !!x));
   return false;
 }
 export function missingOf(t: CType, brief: Record<string, unknown>) {

@@ -281,6 +281,11 @@ def test_orders_index_bulk_reports_and_platform_sync(c):
     assert p["brief"]["platforms"] == "YouTube" and p["brief"]["sizes"] == "16:9 (Landscape)"  # only one fits: picked
     p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"platforms": "YouTube Shorts", "sizes": "16:9 (Landscape)"}}))
     assert p["brief"]["sizes"] == "9:16 (Reel / Story)"
+    # brand colours: primary and secondary hex codes; an older plain list becomes the primary colours
+    p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"brand_colors": {"primary": ["#1b5e20", "nope", "#1B5E20"], "secondary": ["#abc"]}}}))
+    assert p["brief"]["brand_colors"] == {"primary": ["#1B5E20"], "secondary": ["#ABC"]}
+    p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"brand_colors": "#1B5E20, #F5F0E6"}}))
+    assert p["brief"]["brand_colors"] == {"primary": ["#1B5E20", "#F5F0E6"]}
     # the Custom package asks for the length; fixed packages set it
     p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"tier": "custom", "brief": {"duration_sec": None}}))
     assert p["tier"] == "custom" and "duration_sec" in {m["key"] for m in p["missing"]}

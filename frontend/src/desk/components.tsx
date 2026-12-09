@@ -1,5 +1,6 @@
 import { CSSProperties, KeyboardEvent as RKeyboardEvent, ReactNode, RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Dictate, hasFormatting, PaletteInput, PaletteView, RichText } from "./rich";
 import { Icon, Modal, Spinner, timeAgo, useToast } from "../components/ui";
 import {
   Catalog, Comment, CType, desk, Field, fmtDate, isEmpty, missingOf, Option, OPTION_LABEL, Project, Scene, Slot, slotStage,
@@ -127,7 +128,8 @@ function UrlList({ value, onChange, placeholder }: { value: string[]; onChange: 
 export function FieldInput({ f, value, onChange }: { f: Field; value: unknown; onChange: (v: unknown) => void }) {
   const id = `f-${f.key}`;
   switch (f.type) {
-    case "textarea": return <textarea id={id} className="short" value={(value as string) || ""} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />;
+    case "palette": return <PaletteInput id={id} value={value} onChange={onChange} />;
+    case "textarea": return <textarea id={id} className="short" style={{ height: Math.min(360, Math.max(0, String(value || "").split("\n").length - 3) * 22 + 96) }} value={(value as string) || ""} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />;
     case "url": {
       const v = (value as string) || "";
       return <input id={id} type="url" value={v} placeholder={f.placeholder || "https://drive.google.com/…"} className={v && !/^https?:\/\/\S+\.\S+/.test(v) ? "invalid" : ""} onChange={(e) => onChange(e.target.value)} />;
@@ -257,13 +259,15 @@ export function BriefForm({ cat, t, tier = "", brief, onChange: setBrief, saving
                 {fields.map((f) => {
                   const miss = f.required && missing.includes(f);
                   return (
-                    <div key={f.key} id={`w-${f.key}`} className={`field ${["textarea", "urls", "multi", "checklist"].includes(f.type) || f.audio || (f.type === "select" && f.options!.length <= 6 && f.options!.join("").length > 40) ? "wide" : ""}`}>
+                    <div key={f.key} id={`w-${f.key}`} className={`field ${["textarea", "urls", "multi", "checklist", "palette"].includes(f.type) || f.audio || (f.type === "select" && f.options!.length <= 6 && f.options!.join("").length > 40) ? "wide" : ""}`}>
                       <label className="label" htmlFor={`f-${f.key}`} id={`l-${f.key}`}>
                         {f.label}{f.required ? <span className="req" aria-label="required">*</span> : <em>optional</em>}
                         {f.asset && <span className="asset-tag">From client</span>}
                         {miss && <span className="miss-dot" title="Required" />}
                       </label>
                       <FieldInput f={f.type === "select" && (f.option_map || f.tier_options) ? { ...f, options: optionsFor(f, tier, brief) } : f} value={brief[f.key]} onChange={(v) => onChange({ ...brief, [f.key]: v })} />
+                      {f.type === "textarea" && f.audio && <Dictate value={String(brief[f.key] || "")} onChange={(v) => onChange({ ...brief, [f.key]: v })} />}
+                      {f.type === "textarea" && hasFormatting(String(brief[f.key] || "")) && <div className="rpreview"><span className="small muted">Preview</span><RichText text={String(brief[f.key])} /></div>}
                       {f.audio && <VoiceNote label={f.label} value={brief[`${f.key}_audio`] as string | undefined} onChange={(id) => onChange({ ...brief, [`${f.key}_audio`]: id })} />}
                       {f.help && <p className="hint">{f.help}</p>}
                     </div>
@@ -294,7 +298,9 @@ export function BriefForm({ cat, t, tier = "", brief, onChange: setBrief, saving
   );
 }
 
-function show(v: unknown): ReactNode {
+function show(v: unknown, f?: Field): ReactNode {
+  if (f?.type === "palette") return <PaletteView value={v} />;
+  if (f?.type === "textarea" && typeof v === "string" && hasFormatting(v)) return <RichText text={v} />;
   if (v === true) return "Yes";
   if (v === false) return "No";
   if (Array.isArray(v)) return v.every((x) => /^https?:/.test(String(x)))
@@ -322,7 +328,7 @@ export function BriefView({ cat, p, compact }: { cat: Catalog; p: Project; compa
         return (
           <div key={sec.id} className="bv-sec">
             <h4>{sec.title}</h4>
-            <dl>{rows.map((f) => <div key={f.key}><dt>{f.label}</dt><dd>{!isEmpty(p.brief[f.key]) && show(p.brief[f.key])}{p.brief[`${f.key}_audio`] ? <PlayNote id={String(p.brief[`${f.key}_audio`])} /> : null}</dd></div>)}</dl>
+            <dl>{rows.map((f) => <div key={f.key}><dt>{f.label}</dt><dd>{!isEmpty(p.brief[f.key]) && show(p.brief[f.key], f)}{p.brief[`${f.key}_audio`] ? <PlayNote id={String(p.brief[`${f.key}_audio`])} /> : null}</dd></div>)}</dl>
           </div>
         );
       })}

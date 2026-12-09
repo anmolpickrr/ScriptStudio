@@ -4,7 +4,8 @@ Built from the Dr. Veda briefs (static + AI UGC), the creative brief checklist a
 catalogue (AI Reel tiers, 360° catalogue, static, carousel). The frontend renders the brief form from this data and
 the API validates submissions against it, so the two never drift apart.
 
-Field types: text, textarea, url, urls (list of links), select, multi, number, date, toggle (yes/no), checklist.
+Field types: text, textarea (light formatting: - bullets, **bold**, ==highlight==, {red}colour{/}, ## sections),
+palette ({primary: [hex], secondary: [hex]}), url, urls (list of links), select, multi, number, date, toggle (yes/no), checklist.
 `asset: True` marks things the KAM has to obtain from the client (logos, drive links...), shown as a checklist.
 `show_if` hides a field unless another field has one of the given values.
 """
@@ -58,7 +59,8 @@ COMMON_TOP = [
 
     f("logo", "Brand logo (link)", "url", True, "assets", asset=True, help="PNG or SVG with a transparent background."),
     f("brand_guidelines", "Colour palette / brand guidelines (link)", "url", False, "assets", asset=True),
-    f("brand_colors", "Brand colours", "text", False, "assets", placeholder="#1B5E20, #F5F0E6"),
+    f("brand_colors", "Brand colours", "palette", False, "assets",
+      help="Add the primary and secondary colours, or pull them from a palette or brand file."),
     f("media_source", "Product visuals", "select", True, "assets", options=[RAW, WEBSITE], default=RAW,
       help="Raw shoot files give much better results than images saved from the website."),
     f("product_media", "Product raw images / videos (Drive link)", "url", True, "assets", asset=True,
