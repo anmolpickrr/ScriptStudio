@@ -30,7 +30,7 @@
   --side-w: 92px;
   --glass-bg: rgba(255, 255, 255, .62); --glass-chip: rgba(20, 30, 60, .055); --glass-line: rgba(255, 255, 255, .85);
   --glass-shadow: 0 1px 0 rgba(255, 255, 255, .8) inset, 0 0 0 1px rgba(40, 55, 95, .06), 0 14px 34px -20px rgba(30, 42, 80, .35);
-  --rail-bg: rgba(255, 255, 255, .86); --rail-solid: #f4f6fb; --tip-bg: #1c2133; --tip-fg: #fff;
+  --rail-bg: #1e1e1e; --rail-solid: #1e1e1e; --rail-muted: #a7a49d; --tip-bg: #1c2133; --tip-fg: #fff;
   --strip: rgba(255, 255, 255, .92); --tile-top: linear-gradient(160deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .18));
   --page-paint: radial-gradient(900px 560px at 92% -10%, rgba(96, 55, 215, .16), transparent 60%),
     radial-gradient(800px 600px at -10% 110%, rgba(120, 150, 205, .35), transparent 62%),
@@ -57,7 +57,7 @@
   --st-ready: #3fd2c0; --st-prod: #6ea0ff; --st-ireview: #c4b6ff; --st-done: #4fd1a0;
   --glass-bg: rgba(30, 37, 54, .6); --glass-chip: rgba(255, 255, 255, .06); --glass-line: rgba(255, 255, 255, .08);
   --glass-shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 16px 40px -22px rgba(0, 0, 0, .9);
-  --rail-bg: rgba(30, 37, 54, .72); --rail-solid: #1d2333; --tip-bg: #eef0f6; --tip-fg: #141824;
+  --rail-bg: #0b0b0c; --rail-solid: #0b0b0c; --rail-muted: #9b9891; --tip-bg: #eef0f6; --tip-fg: #141824;
   --strip: rgba(22, 27, 41, .9); --tile-top: linear-gradient(160deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .015));
   --page-paint: radial-gradient(900px 560px at 92% -10%, rgba(116, 83, 246, .24), transparent 60%),
     radial-gradient(800px 600px at -10% 110%, rgba(70, 100, 160, .22), transparent 62%),

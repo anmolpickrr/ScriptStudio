@@ -300,6 +300,11 @@ dd .playnote { margin-top: 6px; display: inline-flex; }
   .app.desk.has-side main.content { width: auto; max-width: none; padding: 8px 8px 64px; }
   .menu-nav { display: none !important; }
 }
+/* the rail's colours match the Tracker's side panel: charcoal with warm off-white text */
+.drail { --text: #ffffff; --text-2: rgba(240, 238, 233, .74); --text-3: var(--rail-muted); --line: rgba(255, 255, 255, .09);
+  --glass-chip: rgba(255, 255, 255, .07); --accent: #a28cff; --accent-soft: rgba(162, 140, 255, .16); }
+.drail::before { border-color: transparent !important; }
+.drail .drail-mark .lb { fill: #8c6ff5; }
 /* the blue disc that sits in the notch and slides with it */
 .drail-notch { position: absolute; z-index: 0; left: calc(100% + var(--notch-x) - 25px); top: calc(var(--ny) - 25px); width: 50px; height: 50px; border-radius: 50%; background: var(--grad);
   box-shadow: 0 1px 0 rgba(255, 255, 255, .25) inset, 0 10px 22px -8px rgb(var(--accent-rgb) / .9); transform: scale(0); pointer-events: none;
