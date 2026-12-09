@@ -792,3 +792,47 @@ dd .playnote { margin-top: 6px; display: inline-flex; }
 .rtext h5 { margin: 10px 0 4px; font: 600 14px var(--display); color: var(--text); } .rtext h5:first-child { margin-top: 4px; }
 .rtext strong { font-weight: 700; color: var(--text); }
 .rtext .rhl { background: color-mix(in srgb, #ffd43b 55%, transparent); color: inherit; padding: 0 3px; border-radius: 4px; }
+
+/* ---------- brief → scripts → client review → production */
+.flow { display: flex; align-items: center; gap: 16px; padding: 10px 14px; margin: 0 0 14px; flex-wrap: wrap; }
+.flow ol { display: flex; list-style: none; margin: 0; padding: 0; gap: 4px; flex: 1 1 560px; }
+.flow .fs { flex: 1; min-width: 0; position: relative; }
+.flow .fs + .fs::before { content: ""; position: absolute; left: -4px; top: 50%; width: 4px; height: 2px; background: var(--line); }
+.flow .fs button { all: unset; box-sizing: border-box; width: 100%; display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 12px; cursor: pointer; }
+.flow .fs button:disabled { cursor: default; opacity: .55; }
+.flow .fs button:focus-visible { outline: 2px solid var(--accent); }
+.flow .fs button:hover:not(:disabled) { background: var(--glass-chip, rgba(0,0,0,.04)); }
+.flow .fs i { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; border: 1.5px solid var(--line); color: var(--text-3); }
+.flow .fs i svg { width: 14px; height: 14px; }
+.flow .fs.done i { background: var(--accent); border-color: var(--accent); color: #fff; }
+.flow .fs.now i { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.flow .fs span { display: flex; flex-direction: column; min-width: 0; }
+.flow .fs b { font-size: 13px; }
+.flow .fs small { font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flow .fs.now b { color: var(--accent); }
+.flow-next { font-size: 13px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
+.flow-next span { font-size: 11px; font-weight: 600; color: var(--text-3); padding: 2px 8px; border: 1px solid var(--line); border-radius: 99px; }
+.genp { padding: 12px 14px; margin: 0 0 14px; }
+.genp-head { display: flex; align-items: center; gap: 12px; }
+.genp-head small { display: block; color: var(--text-3); font-size: 12px; margin-top: 2px; }
+.genp-bar { height: 4px; border-radius: 4px; background: var(--line); margin-top: 10px; overflow: hidden; }
+.genp-bar span { display: block; height: 100%; background: var(--accent); transition: width .4s; }
+.genp-runs { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 16px; font-size: 12.5px; }
+.genp-runs li { display: flex; justify-content: space-between; gap: 8px; }
+.genp-runs em { font-style: normal; color: var(--text-3); }
+.genp-runs li.running em { color: var(--accent); }
+.genp-runs li.failed em { color: #d9534f; }
+.briefview details.bv-sec > summary { list-style: none; display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
+.briefview details.bv-sec > summary::-webkit-details-marker { display: none; }
+.briefview details.bv-sec > summary::before { content: "▸"; font-size: 10px; color: var(--text-3); transition: transform .15s; }
+.briefview details.bv-sec[open] > summary::before { transform: rotate(90deg); }
+.briefview details.bv-sec > summary small { color: var(--text-3); font-size: 11px; }
+.briefview .bv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 20px; }
+.briefview .bv-grid > div:has(.rtext, .dpal-view, ul, audio) { grid-column: 1 / -1; }
+.briefview.compact .bv-grid { grid-template-columns: 1fr; }
+@media (max-width: 760px) { .briefview .bv-grid { grid-template-columns: 1fr; } .flow ol { flex-direction: column; } .flow .fs + .fs::before { display: none; } }
+@media (prefers-reduced-motion: reduce) { .genp-bar span { transition: none; } }
+.genp-bar.bad span { background: #d9534f; }
+.genp-runs li.failed { flex-direction: column; gap: 2px; }
+.genp-runs li span { white-space: nowrap; }
+.genp-runs li.failed em { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

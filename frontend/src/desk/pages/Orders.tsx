@@ -23,19 +23,25 @@ function actionStages(role: string): Stage[] {
 const SORTABLE: Record<string, string> = { title: "Order", client: "Client", stage: "Stage", due: "Due", updated: "Updated" };
 
 /** Orders: every brief as one row, searched, filtered, sorted and paged on the server, with bulk actions. */
-export default function Orders({ preset }: { preset?: "my" }) {
+export default function Orders({ preset }: { preset?: "my" | "scripts" }) {
   const { me, catalog } = useDesk();
   const toast = useToast();
   const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
-  const views: View[] = useMemo(() => [
-    { id: "all", label: "All orders" },
+  const views: View[] = useMemo(() => preset === "scripts" ? [
+    { id: "all", label: "All scripts", stages: ["scripting", "review", "changes"] },
+    { id: "writing", label: "Being written", stages: ["scripting"] },
+    { id: "client", label: "With client", stages: ["review"] },
+    { id: "rev", label: "Revisions", stages: ["changes"] },
+    { id: "overdue", label: "Overdue", due: "overdue", stages: ["scripting", "review", "changes"] },
+  ] : [
+    { id: "all", label: "All briefs" },
     { id: "action", label: "Needs action", stages: actionStages(me.role) },
     { id: "client", label: "With client", stages: ["review", "changes"] },
     { id: "prod", label: "In production", stages: ["ready", "production"] },
     { id: "overdue", label: "Overdue", due: "overdue" },
     { id: "done", label: "Delivered", stages: ["delivered"] },
-  ], [me.role]);
+  ], [me.role, preset]);
 
   // URL holds the state, so views can be shared and Back works
   const get = (k: string, d = "") => sp.get(k) ?? d;
@@ -100,7 +106,7 @@ export default function Orders({ preset }: { preset?: "my" }) {
 
   const [week, setWeek] = useState<{ items: OrderRow[]; total: number } | null>(null);
   useEffect(() => {
-    if (preset === "my") return;
+    if (preset) return;
     let alive = true;
     const u = new URLSearchParams(kpiQs); u.set("due", "week"); u.set("sort", "due"); u.set("dir", "asc"); u.set("size", "5");
     desk.get<OrderPage>(`/orders?${u}`).then((d) => alive && setWeek({ items: d.items, total: d.total })).catch(() => alive && setWeek({ items: [], total: 0 }));
@@ -136,19 +142,20 @@ export default function Orders({ preset }: { preset?: "my" }) {
   };
 
   const counts = data?.counts || {};
-  const title = preset === "my" ? "My work" : `${greetingIST()}, ${me.name.split(" ")[0]}`;
+  const title = preset === "my" ? "My work" : preset === "scripts" ? "Scripts" : `${greetingIST()}, ${me.name.split(" ")[0]}`;
   return (
     <>
       <div className="page-head ohead">
         <div className="grow">
-          {preset === "my" ? <div className="eyebrow">{ROLE_LABEL[me.role]}</div> : (
+          {preset ? <div className="eyebrow">{preset === "scripts" ? "Step 2 of 4 · Brief › Scripts › Client review › Production" : ROLE_LABEL[me.role]}</div> : (
             <ul className="ostats" aria-label="Today">
               <li><CalIcon />{new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}</li>
               <li><Icon.inbox /><b>{kpi ? openCount(kpi).toLocaleString("en-IN") : "–"}</b> open orders</li>
               <li><Icon.clock /><b>{week ? week.total.toLocaleString("en-IN") : "–"}</b> due this week</li>
             </ul>
           )}
-          <h1 className="ogreet">{title}{preset !== "my" && <span>{headline(kpi)}</span>}</h1>
+          <h1 className="ogreet">{title}{!preset && <span>{headline(kpi)}</span>}</h1>
+          {preset === "scripts" && <p>Every brief whose scripts are being written, with the client, or in revision.</p>}
           {preset === "my" && <p>What's waiting on you right now, oldest first when you sort by due date.</p>}
         </div>
         <div className="row">
@@ -157,7 +164,7 @@ export default function Orders({ preset }: { preset?: "my" }) {
         </div>
       </div>
 
-      {preset !== "my" && <Overview canBrief={can(me, "briefs")} catalog={catalog} role={me.role} qs={kpiQs} kpi={kpi} week={week} view={view.id} tick={tick} onPeek={setPeek}
+      {!preset && <Overview canBrief={can(me, "briefs")} catalog={catalog} role={me.role} qs={kpiQs} kpi={kpi} week={week} view={view.id} tick={tick} onPeek={setPeek}
         onView={(id) => set({ view: id === "all" || id === view.id ? "" : id, stage: "" })} onWeek={() => set({ view: "", stage: "", due: "week", sort: "due", dir: "asc" })} />}
 
       <section className="olist" aria-label="Order list">

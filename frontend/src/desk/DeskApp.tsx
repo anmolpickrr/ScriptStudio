@@ -90,7 +90,8 @@ function Shell() {
     : [
         ["Workspace", [
           { to: "/desk/my", label: "My work", icon: <Icon.inbox />, badge: myBadge },
-          { to: "/desk", label: "Orders", icon: <Icon.grid />, end: true },
+          { to: "/desk", label: "Briefs", icon: <Icon.grid />, end: true },
+          ...(me.role !== "production" ? [{ to: "/desk/scripts", label: "Scripts", icon: <Icon.doc />, badge: c(counts, "changes") }] : []),
           ...(can(me, "production") || can(me, "scripts") ? [{ to: "/desk/production", label: "Production", icon: <Icon.board />, badge: c(counts, "ready") }] : []),
         ]],
         ["Insights", [
@@ -197,7 +198,7 @@ function Shell() {
         <header className="dtop">
           <form className="dtop-search" role="search" onSubmit={search}>
             <Icon.search />
-            <input ref={searchRef} type="search" placeholder="Search orders, clients, products" aria-label="Search everywhere" />
+            <input ref={searchRef} type="search" placeholder="Search briefs, clients, products" aria-label="Search everywhere" />
             <kbd aria-hidden>/</kbd>
           </form>
           <div className="dtop-tools">
@@ -225,6 +226,7 @@ function Shell() {
               </>) : (<>
                 <Route index element={<Orders />} />
                 <Route path="my" element={<Orders preset="my" />} />
+                <Route path="scripts" element={<Orders key="scripts" preset="scripts" />} />
                 {can(me, "briefs") && <Route path="briefs/new" element={<NewBrief />} />}
                 <Route path="p/:id" element={<ProjectPage />} />
                 <Route path="reports" element={<Reports />} />

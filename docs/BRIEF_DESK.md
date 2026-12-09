@@ -160,3 +160,12 @@ The **Approved scripts** panel on the Production page lists every approved scrip
 
 The current Tracker (Google Sheet + Apps Script) is not modified by Brief Desk. Adding a receiving action to it is a
 separate change that needs the Tracker owner's approval.
+
+
+## Brief → Scripts → Client review → Production
+
+- **Navigation:** Briefs (every order, server-paged), Scripts (briefs being written, with the client or in revision) and Production are the three steps of one flow.
+- **Project page:** a 4-step tracker shows where the brief is and the one next action. Clicking a step opens its tab.
+- **Generate script** (admins and the creative team, after the brief is submitted) writes 2 draft options for each deliverable with no scripts, using ScriptStudio's pipeline and AI account. Progress (waiting, researching, writing, checking) updates live; drafts land on the Scripts tab and stay hidden from the client until shared. Failed drafts show why, with Try again.
+- Review links, approval, revisions and the production hand-off are unchanged and carry the full brief. The Tracker is not touched.
+- **Brief view:** two-column, with collapsible sections.

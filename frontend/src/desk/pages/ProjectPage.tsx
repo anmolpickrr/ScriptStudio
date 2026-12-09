@@ -41,7 +41,7 @@ export default function ProjectPage() {
   return (
     <>
       {askUi}
-      <Link to="/desk" className="link-arrow back"><Icon.back /> Orders</Link>
+      <Link to="/desk" className="link-arrow back"><Icon.back /> Briefs</Link>
       <div className="page-head proj-head">
         <div className="grow">
           <div className="eyebrow">{p.client?.name || p.client_name} · {t.label}{tier ? ` · ${tier.label}` : ""}</div>
@@ -65,6 +65,9 @@ export default function ProjectPage() {
         <span className="s-scripting">{p.summary.scripting} scripting</span><span className="s-client_review">{p.summary.client_review} pending approval</span>
         <span className="s-changes_requested">{p.summary.changes_requested} revisions</span><span className="s-p_ready">{p.summary.approved} approved</span>
         <span className="s-p_in">{p.summary.in_production} in production</span><span className="s-p_delivered">{p.summary.delivered} delivered</span></div></div>}
+
+      <FlowSteps p={p} isDraft={isDraft} go={setTab} />
+      {can(me, "scripts") && !isDraft && <GeneratePanel p={p} setP={setP} />}
 
       {p.status === "needs_info" && <div className="banner"><Icon.alert /><div><b>The creative team needs a few more details</b><br />{p.info_request}<br /><span className="small">Update the brief below, then submit it again.</span></div></div>}
 
@@ -328,5 +331,74 @@ function DuplicateModal({ p, onClose }: { p: Project; onClose: () => void }) {
           <input type="number" min={1} max={20} value={n} onChange={(e) => setN(Math.max(1, Math.min(20, Number(e.target.value) || 1)))} aria-label="Number of copies" />
           <button type="button" className="btn" onClick={() => setN(Math.min(20, n + 1))} aria-label="More">+</button></div></label>
     </Modal>
+  );
+}
+
+// ------------------------------------------------------------------ flow
+
+type FlowState = "done" | "now" | "todo";
+function FlowSteps({ p, isDraft, go }: { p: Project; isDraft: boolean; go: (t: Tab) => void }) {
+  const { me } = useDesk();
+  const s = p.summary;
+  const total = s.total || p.slots.length || 1;
+  const anyOpts = p.slots.some((x) => x.options.some((o) => o.status !== "archived"));
+  const st: FlowState[] = [
+    isDraft ? "now" : "done",
+    isDraft ? "todo" : s.scripting + s.changes_requested > 0 && !(s.client_review > 0 && s.scripting === 0) ? "now" : "done",
+    isDraft || (s.client_review === 0 && s.approved === 0) ? "todo" : s.approved >= total ? "done" : "now",
+    s.delivered >= total ? "done" : s.approved > 0 ? "now" : "todo",
+  ];
+  const note = [
+    isDraft ? (p.missing.length ? `${p.missing.length} to fill` : "Ready to submit") : "Submitted",
+    isDraft ? "Waiting for the brief" : `${s.scripting} writing · ${s.changes_requested} revising${anyOpts ? "" : " · no drafts yet"}`,
+    `${s.client_review} with client · ${s.approved} approved`,
+    `${s.in_production} in production · ${s.delivered} delivered`,
+  ];
+  const tabs: Tab[] = ["brief", "scripts", "scripts", can(me, "production") ? "production" : "scripts"];
+  const next = isDraft ? "Complete and submit the brief"
+    : s.changes_requested ? `Revise ${s.changes_requested} script${s.changes_requested > 1 ? "s" : ""} the client sent back`
+    : s.scripting && !anyOpts ? "Generate scripts or write the first options"
+    : s.scripting ? "Finish the drafts and send them to the client"
+    : s.client_review ? "Waiting for the client to approve"
+    : s.approved > s.delivered ? "Assign and deliver in production" : "All delivered";
+  return (
+    <div className="flow card" aria-label="Project progress">
+      <ol>{["Brief", "Scripts", "Client review", "Production"].map((l, i) => (
+        <li key={l} className={`fs ${st[i]}`}><button onClick={() => !(isDraft && i > 0) && go(tabs[i])} disabled={isDraft && i > 0}>
+          <i aria-hidden>{st[i] === "done" ? <Icon.check /> : i + 1}</i><span><b>{l}</b><small>{note[i]}</small></span></button></li>))}</ol>
+      <div className="flow-next"><span>Next</span>{next}</div>
+    </div>
+  );
+}
+
+function GeneratePanel({ p, setP }: { p: Project; setP: (p: Project) => void }) {
+  const toast = useToast();
+  const g = p.generation;
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!g?.running) return;
+    const t = setInterval(() => desk.get<{ project: Project }>(`/projects/${p.id}/generation`).then((r) => setP(r.project)).catch(() => {}), 4000);
+    return () => clearInterval(t);
+  }, [g?.running, p.id, setP]);
+  const empty = p.slots.filter((s) => (s.status === "scripting" || s.status === "changes_requested") && !s.options.some((o) => o.status !== "archived"));
+  const start = async () => {
+    setBusy(true);
+    try { const r = await desk.post<Project>(`/projects/${p.id}/generate`, {}); setP(r); toast("Generating scripts", "ok"); }
+    catch (e) { toast((e as Error).message, "error"); } finally { setBusy(false); }
+  };
+  if (!g?.total && !empty.length) return null;
+  const pct = g?.total ? Math.round(((g.done + g.failed) / g.total) * 100) : 0;
+  return (
+    <div className="genp card">
+      <div className="genp-head">
+        <div className="grow"><b>{g?.running ? "Generating scripts…" : g?.total && g.failed && !g.done ? "Scripts couldn't be generated" : g?.total ? `Generated ${g.done} of ${g.total} drafts` : "Generate scripts"}</b>
+          <small>{g?.running ? "Drafts land on the Scripts tab as they finish. You can leave this page." : g?.failed ? `${g.failed} draft${g.failed > 1 ? "s" : ""} failed, often because the product page couldn't be read. Check the product link and try again, or write the script by hand.` : empty.length ? `2 options for each of ${empty.length} deliverable${empty.length > 1 ? "s" : ""} without scripts, written from the brief.` : g?.failed ? `${g.failed} failed. Write those by hand or try again.` : "Review the drafts, then send them to the client."}</small></div>
+        {!g?.running && empty.length > 0 && <button className="btn sm primary" disabled={busy} onClick={start}><Icon.spark /> {busy ? "Starting…" : g?.failed ? "Try again" : "Generate script"}</button>}
+      </div>
+      {!!g?.total && <>
+        <div className={`genp-bar ${g.failed && !g.done && !g.running ? "bad" : ""}`} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${pct}%` }} /></div>
+        {(g.running || g.failed > 0) && <ul className="genp-runs">{g.runs.map((r) => <li key={r.job_id} className={r.status}><span>{r.slot} · Option {String.fromCharCode(64 + r.n)}</span><em>{r.step || (r.status === "queued" ? "Waiting to start" : r.status)}</em></li>)}</ul>}
+      </>}
+    </div>
   );
 }

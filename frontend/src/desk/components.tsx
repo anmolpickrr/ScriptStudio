@@ -326,10 +326,10 @@ export function BriefView({ cat, p, compact }: { cat: Catalog; p: Project; compa
         const rows = t.fields.filter((f) => f.section === sec.id && visibleField(f, p.brief) && (!isEmpty(p.brief[f.key]) || !!p.brief[`${f.key}_audio`]));
         if (!rows.length) return null;
         return (
-          <div key={sec.id} className="bv-sec">
-            <h4>{sec.title}</h4>
-            <dl>{rows.map((f) => <div key={f.key}><dt>{f.label}</dt><dd>{!isEmpty(p.brief[f.key]) && show(p.brief[f.key], f)}{p.brief[`${f.key}_audio`] ? <PlayNote id={String(p.brief[`${f.key}_audio`])} /> : null}</dd></div>)}</dl>
-          </div>
+          <details key={sec.id} className="bv-sec" open>
+            <summary><h4>{sec.title}</h4><small>{rows.length}</small></summary>
+            <dl className="bv-grid">{rows.map((f) => <div key={f.key}><dt>{f.label}</dt><dd>{!isEmpty(p.brief[f.key]) && show(p.brief[f.key], f)}{p.brief[`${f.key}_audio`] ? <PlayNote id={String(p.brief[`${f.key}_audio`])} /> : null}</dd></div>)}</dl>
+          </details>
         );
       })}
     </div>

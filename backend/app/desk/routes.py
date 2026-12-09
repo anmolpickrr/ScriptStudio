@@ -31,6 +31,7 @@ from ..config import settings
 from ..schemas import utcnow
 from ..store import get_store
 from . import catalog
+from . import generate as gen
 from .index import STAGES, get_index, rebuild, row_of
 
 router = APIRouter(prefix="/api/desk")
@@ -618,7 +619,10 @@ def view(p: dict, a: Actor) -> dict:
     p["summary"] = summarize(p)
     p["missing"] = catalog.missing_fields(p["creative_type"], p.get("brief", {}))
     if a.role != "client":
+        p["generation"] = gen.summary(p)
         return p
+    for s in p.get("slots", []):
+        s.pop("gen", None)
     p.pop("kam_notes", None)
     p["activity"] = [x for x in p.get("activity", []) if x.get("client")]
     p["comments"] = [x for x in p.get("comments", []) if not x.get("internal")]
@@ -839,9 +843,21 @@ def create_project(body: ProjectCreate, a: Actor = Depends(need("briefs"))):
     return view(p, a)
 
 
+def _collect(pid: str) -> dict:
+    """Bring in any finished Generate Script runs, then return the project."""
+    p = _load(pid)
+    if any((s.get("gen") or {}).get("runs") and not (s.get("gen") or {}).get("finished_at") for s in p.get("slots", [])):
+        with _lock:
+            p = _load(pid)
+            if gen.collect(p):
+                p["updated_at"] = utcnow()
+                save_project(p)
+    return p
+
+
 @router.get("/projects/{pid}")
 def get_project(pid: str, a: Actor = Depends(actor)):
-    p = _load(pid)
+    p = _collect(pid)
     if not _can_see(a, p):
         raise HTTPException(404, "We couldn't find that project. It may have been deleted.")
     v = view(p, a)
@@ -1130,6 +1146,43 @@ def _ready_for_scripts(p: dict):
 
 CONTENT_KEYS = ("title", "hook", "alt_hooks", "concept", "visual_direction", "scenes", "on_screen_text", "cta",
                 "duration_sec")
+
+
+class GenerateBody(BaseModel):
+    slot_ids: list[str] = Field(default=[], max_length=200)
+
+
+@router.post("/projects/{pid}/generate")
+def generate_scripts(pid: str, body: GenerateBody, a: Actor = Depends(need("scripts"))):
+    """Generate Script: ScriptStudio writes two options for each chosen deliverable (default: every deliverable
+    that has no script yet and isn't already being written). They arrive as drafts for the team to check."""
+    store = get_store()
+    with _lock:
+        p = _load(pid)
+        if p["status"] in ("draft", "needs_info"):
+            raise HTTPException(409, "Submit the brief before generating scripts.")
+        busy = lambda s: any(r["status"] in ("queued", "running") for r in (s.get("gen") or {}).get("runs", []))
+        ok_slot = lambda s: s["status"] in ("scripting", "changes_requested") and not busy(s)
+        ids = [s["id"] for s in p["slots"] if ok_slot(s) and (s["id"] in body.slot_ids if body.slot_ids else
+                                                               not [o for o in s["options"] if o["status"] != "archived"])]
+        if not ids:
+            raise HTTPException(409, "Every deliverable already has scripts or is being written. Pick one to write again.")
+        c = store.get_doc("clients", p["client_id"]) or {}
+        try:
+            gen.start(p, ids, c.get("name", ""), a.name)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        n = len(ids) * gen.OPTIONS_PER_DELIVERABLE
+        _log(p, a, f"started ScriptStudio on {len(ids)} deliverable{'s' if len(ids) > 1 else ''} ({n} script options)", client_visible=False)
+        p["updated_at"] = utcnow()
+        save_project(p)
+    return {**view(p, a), "generation": gen.summary(p)}
+
+
+@router.get("/projects/{pid}/generation")
+def generation_status(pid: str, a: Actor = Depends(need("scripts"))):
+    p = _collect(pid)
+    return {"generation": gen.summary(p), "project": view(p, a)}
 
 
 @router.post("/projects/{pid}/slots/{sid}/options")
