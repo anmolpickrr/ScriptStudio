@@ -130,11 +130,16 @@ TYPES: dict[str, dict] = {
             {"id": "story", "label": "Story Cut", "max_sec": 35, "script_approval": True, "hooks": 0, "revisions": 1, "tat": "up to 3 working days"},
             {"id": "director", "label": "Director's Cut", "max_sec": 50, "script_approval": True, "hooks": 2, "revisions": 1, "tat": "up to 4 working days"},
             {"id": "studio", "label": "Studio Cut", "max_sec": 60, "script_approval": True, "hooks": 2, "revisions": 2, "tat": "up to 5 working days"},
+            {"id": "custom", "label": "Custom", "script_approval": True, "hooks": 0, "revisions": 1, "tat": "as agreed with the client",
+             "desc": "Set the length yourself"},
         ],
         "defaults": {"sizes": "9:16 (Reel / Story)"}, "fixed": {"file_format": "MP4"},
         "fields": [
             *format_fields(["Meta (Instagram + Facebook)", "Instagram only", "Facebook only", "YouTube Shorts", "WhatsApp", "YouTube"],
-                           ["9:16 (Reel / Story)", "4:5 (Feed portrait)", "16:9 (Landscape)"], {"YouTube": ["studio"]}),
+                           ["9:16 (Reel / Story)", "4:5 (Feed portrait)", "16:9 (Landscape)"], {"YouTube": ["studio", "custom"]}),
+            # a Custom package has no set length, so the brief asks for it
+            f("duration_sec", "Video length (seconds)", "number", True, "format", min=5, max=300, show_if={"package": ["custom"]},
+              placeholder="e.g. 40", help="The longest the final video should run."),
             f("vo_style", "Delivery style", "select", True, "creative",
               options=["Model lip-sync (talks to camera)", "Narration (background VO)", "Mix of both", "No VO (music + text)"]),
             *LANGUAGE_FIELDS,
@@ -277,6 +282,8 @@ def derive(ctype: str, tier: str, brief: dict) -> dict:
     """Fill the automatic values: fixed specs, duration from the package, voice from the model, and a platform and
     format that fit each other, the type and the package."""
     b = {**brief, **specs(ctype, tier)}
+    if tier:
+        b["package"] = tier  # lets a field depend on the package (e.g. the Custom package asks for the length)
     for fd in type_fields(ctype):
         if fd["type"] == "select" and (fd.get("option_map") or fd.get("tier_options")):
             opts = options_for(fd, tier, b)

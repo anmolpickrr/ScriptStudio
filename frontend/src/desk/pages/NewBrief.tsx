@@ -67,7 +67,7 @@ export default function NewBrief() {
             {t.tiers.map((x) => (
               <button key={x.id} className={`tiercard ${tier === x.id ? "on" : ""}`} onClick={() => setTier(x.id)} aria-pressed={tier === x.id}>
                 <b>{x.label}</b>
-                <small>{[x.max_sec && `up to ${x.max_sec}s`, x.script_approval === false ? "no script sign-off" : x.script_approval ? "script sign-off" : "", x.hooks ? `${x.hooks} extra hooks` : "", x.revisions && `${x.revisions} revision${x.revisions > 1 ? "s" : ""}`, x.tat].filter(Boolean).join(" · ")}</small>
+                <small>{[x.max_sec ? `up to ${x.max_sec}s` : x.id === "custom" ? "you set the length" : "", x.script_approval === false ? "no script sign-off" : x.script_approval ? "script sign-off" : "", x.hooks ? `${x.hooks} extra hooks` : "", x.revisions && `${x.revisions} revision${x.revisions > 1 ? "s" : ""}`, x.tat].filter(Boolean).join(" · ")}</small>
               </button>
             ))}
           </div>

@@ -146,7 +146,7 @@ function BriefTab({ p, setP, run }: { p: Project; setP: (p: Project) => void; ru
           {t.tiers.length > 0 && <div className="field wide"><span className="label" id="l-tier">Package</span>
             <div className="dchoice" role="radiogroup" aria-labelledby="l-tier">{t.tiers.map((x) => <button type="button" key={x.id} role="radio" aria-checked={meta.tier === x.id} className={meta.tier === x.id ? "on" : ""}
               onClick={async () => { setMeta({ ...meta, tier: x.id }); try { const np = await desk.put<Project>(`/projects/${p.id}`, { tier: x.id, brief }); setP(np); setBrief(np.brief); } catch (e) { toast((e as Error).message, "error"); } }}>
-              {x.label}{x.max_sec ? ` · ${x.max_sec}s` : ""}</button>)}</div></div>}
+              {x.label}{x.max_sec ? ` · up to ${x.max_sec}s` : ""}</button>)}</div></div>}
         </div>
         {(meta.title !== p.title || meta.due_date !== p.due_date) &&
           <button className="btn sm primary" style={{ marginTop: 14 }} onClick={() => run(() => desk.put<Project>(`/projects/${p.id}`, { title: meta.title, due_date: meta.due_date }), "Saved")}><Icon.save /> Save</button>}

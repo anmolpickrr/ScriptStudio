@@ -281,6 +281,13 @@ def test_orders_index_bulk_reports_and_platform_sync(c):
     assert p["brief"]["platforms"] == "YouTube" and p["brief"]["sizes"] == "16:9 (Landscape)"  # only one fits: picked
     p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"platforms": "YouTube Shorts", "sizes": "16:9 (Landscape)"}}))
     assert p["brief"]["sizes"] == "9:16 (Reel / Story)"
+    # the Custom package asks for the length; fixed packages set it
+    p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"tier": "custom", "brief": {"duration_sec": None}}))
+    assert p["tier"] == "custom" and "duration_sec" in {m["key"] for m in p["missing"]}
+    p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"duration_sec": 40}}))
+    assert p["brief"]["duration_sec"] == 40 and "duration_sec" not in {m["key"] for m in p["missing"]}
+    p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"tier": "story", "brief": {"duration_sec": 99}}))
+    assert p["brief"]["duration_sec"] == 35 and "duration_sec" not in {m["key"] for m in p["missing"]}
     # subtitle language is asked only when subtitles are on, and "Other" asks which
     p = ok(call(c, "PUT", f"/projects/{p['id']}", t, json={"brief": {"subtitles": False}}))
     assert "subtitle_language" not in {m["key"] for m in p["missing"]}

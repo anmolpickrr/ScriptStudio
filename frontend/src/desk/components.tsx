@@ -219,7 +219,7 @@ export function VoiceNote({ value, onChange, label }: { value?: string; onChange
 /** Values that follow from the type, package and model, shown so people can see them without typing them. */
 function AutoSpecs({ t, brief }: { t: CType; brief: Record<string, unknown> }) {
   const items: [string, string][] = [];
-  if (brief.duration_sec && !t.fields.some((f) => f.key === "duration_sec")) items.push(["Duration", `up to ${brief.duration_sec}s, set by the package`]);
+  if (brief.duration_sec && !t.fields.some((f) => f.key === "duration_sec" && visibleField(f, brief))) items.push(["Duration", `up to ${brief.duration_sec}s, set by the package`]);
   if (brief.file_format && !t.fields.some((f) => f.key === "file_format")) items.push(["File", `${brief.file_format}, standard for ${t.short}`]);
   if (!items.length) return null;
   return <div className="autospecs wide">{items.map(([k, v]) => <span key={k} className="chip-meta"><Icon.check /> <b>{k}:</b> {v}</span>)}</div>;
@@ -313,7 +313,7 @@ export function BriefView({ cat, p, compact }: { cat: Catalog; p: Project; compa
   return (
     <div className={`briefview ${compact ? "compact" : ""}`}>
       <div className="bv-head">
-        <span className="chip-meta">{t.label}</span>{tier && <span className="chip-meta">{tier.label}{tier.max_sec ? ` · up to ${tier.max_sec}s` : ""}</span>}
+        <span className="chip-meta">{t.label}</span>{tier && <span className="chip-meta">{tier.label}{tier.max_sec ? ` · up to ${tier.max_sec}s` : p.brief.duration_sec ? ` · ${String(p.brief.duration_sec)}s` : ""}</span>}
         <span className="chip-meta">{p.quantity} × {t.unit}</span>{p.due_date && <span className="chip-meta"><Icon.clock /> Due {fmtDate(p.due_date)}</span>}
       </div>
       {cat.sections.map((sec) => {

@@ -89,6 +89,9 @@ format fits it is chosen automatically, and changing the platform clears a forma
 **Custom size** is always offered last, for any platform; picking it asks for the size (pixels or a ratio) as a
 required field. It is never chosen automatically.
 
+AI UGC packages show their length as "up to" (Quick Cut up to 25s and so on). The **Custom** package has no set
+length: the brief then asks for the video length in seconds (required).
+
 When **Subtitles** is Yes, the brief also asks for the **subtitle language** (default: same as the voiceover;
 "Other" asks which).
 
