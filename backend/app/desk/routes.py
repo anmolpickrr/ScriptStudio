@@ -32,6 +32,7 @@ from ..schemas import utcnow
 from ..store import get_store
 from . import catalog
 from . import generate as gen
+from . import polish as pol
 from .index import STAGES, get_index, rebuild, row_of
 
 router = APIRouter(prefix="/api/desk")
@@ -1472,3 +1473,14 @@ def project_comment(pid: str, body: CommentBody, a: Actor = Depends(actor)):
         p["updated_at"] = utcnow()
         save_project(p)
     return view(p, a)
+
+
+class PolishBody(BaseModel):
+    text: str = Field(max_length=15000)
+
+
+@router.post("/polish")
+def polish_text(body: PolishBody, a: Actor = Depends(actor)):
+    """Fix spelling and grammar in dictated text. Returns the text unchanged if the free checker is unavailable."""
+    text, fixes = pol.polish(body.text)
+    return {"text": text, "fixes": fixes}

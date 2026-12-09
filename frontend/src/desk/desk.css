@@ -950,3 +950,22 @@ dd .playnote { margin-top: 6px; display: inline-flex; }
 .app.desk .rkpi b { font-size: 26px; }
 .app.desk .rchart, .app.desk .rbars { height: 150px; }
 .app.desk section.card[style*="margin-top: 14px"], .app.desk .grid3[style*="margin-top: 14px"] { margin-top: 10px !important; }
+/* one mic, inside the field */
+.mic-field { position: relative; }
+.mic-field textarea { padding-right: 84px; }
+.mic-ctl { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; align-items: center; }
+.mic-btn { width: 34px; height: 34px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; background: var(--accent); color: #fff; box-shadow: 0 4px 12px -6px var(--accent); transition: transform .15s, background .2s; }
+.mic-btn svg { width: 16px; height: 16px; }
+.mic-btn:hover { transform: scale(1.06); }
+.mic-btn:focus-visible, .mic-q:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mic-btn.on { background: var(--st-changes, #d9534f); box-shadow: 0 0 0 0 rgba(217, 83, 79, .5); animation: micpulse 1.4s infinite; }
+.mic-btn .recdot { width: 10px; height: 10px; border-radius: 2px; background: #fff; }
+@keyframes micpulse { 70% { box-shadow: 0 0 0 10px rgba(217, 83, 79, 0); } 100% { box-shadow: 0 0 0 0 rgba(217, 83, 79, 0); } }
+.mic-q { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line-2); background: var(--s1); color: var(--text-3); font-size: 11px; font-weight: 700; cursor: pointer; padding: 0; }
+.mic-bar { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; font-size: 12.5px; color: var(--text-2); }
+.mic-live { display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); }
+.mic-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--st-changes, #d9534f); animation: micblink 1s infinite; }
+@keyframes micblink { 50% { opacity: .3; } }
+.mic-bar .linkbtn { margin-left: 8px; }
+.mic-help { color: var(--text-3); line-height: 1.5; }
+@media (prefers-reduced-motion: reduce) { .mic-btn.on, .mic-live i { animation: none; } }

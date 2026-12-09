@@ -169,3 +169,10 @@ separate change that needs the Tracker owner's approval.
 - **Generate script** (admins and the creative team, after the brief is submitted) writes 2 draft options for each deliverable with no scripts, using ScriptStudio's pipeline and AI account. Progress (waiting, researching, writing, checking) updates live; drafts land on the Scripts tab and stay hidden from the client until shared. Failed drafts show why, with Try again.
 - Review links, approval, revisions and the production hand-off are unchanged and carry the full brief. The Tracker is not touched.
 - **Brief view:** two-column, with collapsible sections.
+
+## Voice and style (creative direction)
+
+- **One mic, inside the Creative direction box.** Speech appears in the box as you talk (the browser's free built-in speech recognition, no account). Tapping the mic again finishes: fillers ("um", "uh") and stutters are dropped, spoken lists ("first… then… also…") become bullets, spacing and capitals are fixed, then spelling and grammar are corrected with LanguageTool's free public API. Style is never rewritten. Undo restores exactly what was said. The text stays fully editable.
+- The spell-check sends the dictated text to api.languagetool.org. Set `DESK_POLISH=off` on the server to keep everything in-house (the local tidy still runs). If the service is down or the text isn't English, the text is left as it is.
+- The separate Record / Attach audio buttons are gone from Creative direction; older briefs with a voice note still play it. Brand-name pronunciation keeps its recorder, since the sound itself is the point.
+- **Character & style** (AI UGC, Static, Carousel): Human / UGC, Cartoon / animated character, Human + cartoon, AI avatar, Product-focused / lifestyle, Other (describe it). Pick one or more; optional, so older briefs aren't affected.

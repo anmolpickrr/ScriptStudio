@@ -1,6 +1,7 @@
 // Brand colours (primary and secondary, or pulled from a file) and voice dictation with spoken formatting commands.
 import { Fragment, ReactNode, useEffect, useRef, useState } from "react";
 import { Icon, useToast } from "../components/ui";
+import { desk } from "./api";
 
 // ------------------------------------------------------------------ colours
 
@@ -232,18 +233,57 @@ const SR = (): (new () => Rec) | null => {
 export const canDictate = () => !!SR();
 
 /** Live dictation into a text field: words appear as they are spoken and formatting commands are applied. */
+/** Clean up spoken text: drop fillers and stutters, turn spoken lists ("first… then… also…") into bullets, fix spacing and capitals. */
+export function smartTidy(s: string): string {
+  let t = s.replace(/(^|[\s,])(?:um+|uh+|uhm+|erm+|hmm+|aa+h?)(?=[\s,.?!]|$)[,]?/gi, "$1")
+    .replace(/\b(\w+)(?:\s+\1\b)+/gi, (m, w: string) => (/^(had|that|is|very|no|bye|so)$/i.test(w) ? m : w));
+  const ord = /^(?:first(?:ly)?|second(?:ly)?|third(?:ly)?|fourth|next|then|also|plus|after that|finally|lastly|number \w+|point \w+)\b[,:]?\s*/i;
+  t = t.split(/\n{2,}/).map((p) => {
+    if (/^(## |- )/m.test(p)) return p;
+    const sents = p.split(/(?<=[.?!])\s+/).filter((x) => x.trim());
+    if (sents.filter((x) => ord.test(x.trim())).length < 2) return p;
+    const lead: string[] = [], items: string[] = [];
+    for (const x of sents) { if (ord.test(x.trim()) || items.length) items.push(x.trim().replace(ord, "")); else lead.push(x.trim()); }
+    return [lead.join(" "), ...items.map((i) => `- ${i}`)].filter(Boolean).join("\n");
+  }).join("\n\n");
+  return tidy(t);
+}
+
+/** One mic, inside the field: speech appears in the field live; on stop it is tidied and spell-checked. Every change can be undone. */
 export function Dictate({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const toast = useToast();
   const [on, setOn] = useState(false);
-  const [heard, setHeard] = useState("");
+  const [state, setState] = useState<"" | "tidying" | "done">("");
+  const [fixes, setFixes] = useState(0);
+  const [help, setHelp] = useState(false);
+  const before = useRef<string | null>(null);
   const rec = useRef<Rec | null>(null);
   const base = useRef("");
   const finals = useRef("");
   const want = useRef(false);
+  const last = useRef(value);
+  last.current = value;
+  const cb = useRef(onChange);
+  cb.current = onChange;
   useEffect(() => () => { want.current = false; rec.current?.abort(); }, []);
   const write = (interim: string) => {
     const spoken = formatSpeech(`${finals.current} ${interim}`);
-    onChange(base.current ? (spoken ? `${base.current}\n\n${spoken}` : base.current) : spoken);
+    const v = base.current ? (spoken ? `${base.current}\n\n${spoken}` : base.current) : spoken;
+    last.current = v; onChange(v);
+  };
+  const finish = async () => {
+    const raw = last.current;
+    if (!raw.trim()) return;
+    before.current = raw;
+    const local = smartTidy(raw);
+    onChange(local); last.current = local; setState("tidying");
+    let n = local !== raw ? 1 : 0;
+    try {
+      const r = await desk.post<{ text: string; fixes: number }>("/polish", { text: local });
+      if (last.current === local && r.text !== local) { cb.current(r.text); last.current = r.text; }
+      n += r.fixes;
+    } catch { /* spell-check is a bonus; the tidied text stays */ }
+    setFixes(n); setState("done");
   };
   const start = () => {
     const C = SR();
@@ -256,37 +296,34 @@ export function Dictate({ value, onChange }: { value: string; onChange: (v: stri
         const t = e.results[i][0].transcript;
         if (e.results[i].isFinal) finals.current += ` ${t} \u0001`; else interim += ` ${t}`;
       }
-      setHeard(interim.trim());
       write(interim);
     };
     r.onerror = (e) => {
       if (e.error === "not-allowed" || e.error === "service-not-allowed") { want.current = false; toast("Allow the microphone for this site to dictate.", "error"); }
       else if (e.error !== "no-speech" && e.error !== "aborted") toast("Dictation stopped. Try again.", "error");
     };
-    r.onend = () => { if (want.current) { try { r.start(); } catch { setOn(false); } } else { setOn(false); setHeard(""); } };
-    base.current = value.trim(); finals.current = "";
+    r.onend = () => { if (want.current) { try { r.start(); } catch { setOn(false); } } else setOn(false); };
+    base.current = value.trim(); finals.current = ""; setState(""); before.current = null;
     want.current = true; rec.current = r; r.start(); setOn(true);
   };
-  const stop = () => { want.current = false; rec.current?.stop(); write(""); setHeard(""); };
+  const stop = () => { want.current = false; rec.current?.stop(); write(""); setOn(false); finish(); };
   if (!canDictate()) return null;
   return (
-    <div className={`dictate ${on ? "on" : ""}`}>
-      <button type="button" className={`btn sm ${on ? "rec" : ""}`} onClick={on ? stop : start} aria-pressed={on}>
-        {on ? <><span className="recdot" /> Stop dictation</> : <><Icon.mic /> Dictate</>}
-      </button>
-      {on && <span className="dictate-live" aria-live="polite">{heard ? `“${heard}”` : "Listening…"}</span>}
-      {!on && value.trim() && <button type="button" className="btn ghost sm" onClick={() => onChange(tidy(value))}>Tidy up</button>}
-      <details className="dictate-help">
-        <summary>What can I say?</summary>
-        <ul>
-          <li><b>“pointer”</b> or <b>“next point”</b> starts a bullet point</li>
-          <li><b>“new section</b> Hook<b>”</b> adds a section heading</li>
-          <li><b>“bold</b> … <b>end bold”</b>, <b>“highlight</b> … <b>end highlight”</b></li>
-          <li><b>“colour red</b> … <b>end colour”</b> (red, orange, green, blue, purple, pink, grey)</li>
-          <li><b>“new line”</b>, <b>“new paragraph”</b>, <b>“full stop”</b>, <b>“comma”</b>, <b>“question mark”</b></li>
-        </ul>
-        <p>Spacing and capitals are fixed as you speak. Your words are kept as you said them.</p>
-      </details>
-    </div>
+    <>
+      <div className="mic-ctl">
+        <button type="button" className={`mic-btn ${on ? "on" : ""}`} onClick={on ? stop : start} aria-pressed={on}
+          aria-label={on ? "Stop and tidy up" : "Speak instead of typing"} title={on ? "Stop and tidy up" : "Speak instead of typing"}>
+          {on ? <span className="recdot" /> : <Icon.mic />}
+        </button>
+        <button type="button" className="mic-q" onClick={() => setHelp(!help)} aria-expanded={help} aria-label="Voice commands">?</button>
+      </div>
+      {(on || state || help) && <div className="mic-bar" aria-live="polite">
+        {on && <span className="mic-live"><i /> Listening… speak naturally, then tap the mic to finish.</span>}
+        {!on && state === "tidying" && <span className="mic-live">Tidying up spelling, grammar and layout…</span>}
+        {!on && state === "done" && <span>Tidied up{fixes ? "" : " (nothing to fix)"}. Review and edit freely.
+          {before.current !== null && <button type="button" className="linkbtn" onClick={() => { onChange(before.current!); before.current = null; setState(""); }}>Undo</button>}</span>}
+        {help && <span className="mic-help">Say <b>“new point”</b> for a bullet, <b>“new section</b> Hook<b>”</b> for a heading, <b>“highlight</b> … <b>end highlight”</b>, <b>“bold</b> … <b>end bold”</b>, <b>“colour red</b> … <b>end colour”</b>, <b>“new line”</b>. Lists like “first… then… also…” become bullets on their own.</span>}
+      </div>}
+    </>
   );
 }

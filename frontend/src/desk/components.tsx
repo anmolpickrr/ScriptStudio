@@ -265,10 +265,13 @@ export function BriefForm({ cat, t, tier = "", brief, onChange: setBrief, saving
                         {f.asset && <span className="asset-tag">From client</span>}
                         {miss && <span className="miss-dot" title="Required" />}
                       </label>
-                      <FieldInput f={f.type === "select" && (f.option_map || f.tier_options) ? { ...f, options: optionsFor(f, tier, brief) } : f} value={brief[f.key]} onChange={(v) => onChange({ ...brief, [f.key]: v })} />
-                      {f.type === "textarea" && f.audio && <Dictate value={String(brief[f.key] || "")} onChange={(v) => onChange({ ...brief, [f.key]: v })} />}
+                      {f.type === "textarea" && f.audio ? <div className="mic-field">
+                        <FieldInput f={f} value={brief[f.key]} onChange={(v) => onChange({ ...brief, [f.key]: v })} />
+                        <Dictate value={String(brief[f.key] || "")} onChange={(v) => onChange({ ...brief, [f.key]: v })} />
+                      </div>
+                      : <FieldInput f={f.type === "select" && (f.option_map || f.tier_options) ? { ...f, options: optionsFor(f, tier, brief) } : f} value={brief[f.key]} onChange={(v) => onChange({ ...brief, [f.key]: v })} />}
                       {f.type === "textarea" && hasFormatting(String(brief[f.key] || "")) && <div className="rpreview"><span className="small muted">Preview</span><RichText text={String(brief[f.key])} /></div>}
-                      {f.audio && <VoiceNote label={f.label} value={brief[`${f.key}_audio`] as string | undefined} onChange={(id) => onChange({ ...brief, [`${f.key}_audio`]: id })} />}
+                      {f.audio && (f.type !== "textarea" || !!brief[`${f.key}_audio`]) && <VoiceNote label={f.label} value={brief[`${f.key}_audio`] as string | undefined} onChange={(id) => onChange({ ...brief, [`${f.key}_audio`]: id })} />}
                       {f.help && <p className="hint">{f.help}</p>}
                     </div>
                   );

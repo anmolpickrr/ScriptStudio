@@ -132,7 +132,8 @@ export function fmtDate(d: string) {
 export function overdue(d: string) { return !!d && d < new Date().toISOString().slice(0, 10); }
 
 export function visibleField(f: Field, brief: Record<string, unknown>) {
-  return !f.show_if || Object.entries(f.show_if).every(([k, vals]) => vals.map(String).includes(String(brief[k] ?? "")));
+  const hit = (v: unknown, vals: string[]) => Array.isArray(v) ? v.some((x) => vals.includes(String(x))) : vals.includes(String(v ?? ""));
+  return !f.show_if || Object.entries(f.show_if).every(([k, vals]) => hit(brief[k], vals.map(String)));
 }
 export function isEmpty(v: unknown) {
   if (v === undefined || v === null) return true;

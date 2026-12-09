@@ -105,6 +105,15 @@ COMMON_BOTTOM = [
       placeholder="e.g. Priya (Brand manager)", help="Filled in from the client's contact. Change it if someone else signs off."),
 ]
 
+STYLES = ["Human / UGC style", "Cartoon / animated character", "Human + cartoon character", "AI avatar",
+          "Product-focused / lifestyle", "Other / custom direction"]
+STYLE_FIELDS = [
+    f("creative_style", "Character & style", "multi", False, "creative", options=STYLES,
+      help="Pick one or more. Mixing is fine."),
+    f("creative_style_other", "Describe the style", "text", True, "creative",
+      show_if={"creative_style": ["Other / custom direction"]}, placeholder="e.g. claymation mascot, anime-style host"),
+]
+
 MODEL_FIELDS = [
     f("model_needed", "Model / person on screen", "select", True, "creative",
       options=["Yes", "No (product only)", "Hands only"]),
@@ -145,6 +154,7 @@ TYPES: dict[str, dict] = {
             f("vo_style", "Delivery style", "select", True, "creative",
               options=["Model lip-sync (talks to camera)", "Narration (background VO)", "Mix of both", "No VO (music + text)"]),
             *LANGUAGE_FIELDS,
+            *STYLE_FIELDS,
             *MODEL_FIELDS,
             f("voice", "Voice", "select", True, "creative", options=["Female", "Male", "Male + Female"],
               show_if={"model_needed": ["No (product only)", "Hands only"]},
@@ -160,7 +170,7 @@ TYPES: dict[str, dict] = {
             f("music", "Background music", "text", False, "creative", placeholder="Mood or a track reference"),
             f("script_direction", "Creative direction", "textarea", False, "creative", audio=True,
               placeholder="e.g. a relatable 'one more reel' night routine, casual UGC tone, quick jump cuts",
-              help="Type or record a rough idea. The writer uses it as a starting point."),
+              help="Type, or tap the mic and talk. We tidy it up as you go; edit anything before you submit."),
         ],
     },
     "static": {
@@ -177,9 +187,10 @@ TYPES: dict[str, dict] = {
               options=["Before / after", "Product hero", "Benefit callouts", "Offer-led", "Testimonial / review",
                        "Comparison", "Lifestyle", "Other"]),
             *LANGUAGE_FIELDS,
+            *STYLE_FIELDS,
             *MODEL_FIELDS,
             f("script_direction", "Creative direction", "textarea", False, "creative", audio=True,
-              help="Type or record a rough idea. The writer uses it as a starting point."),
+              help="Type, or tap the mic and talk. We tidy it up as you go; edit anything before you submit."),
         ],
     },
     "carousel": {
@@ -194,9 +205,10 @@ TYPES: dict[str, dict] = {
             f("story_flow", "Story flow across slides", "textarea", False, "creative",
               placeholder="Slide 1 hook → 2 problem → 3 product → 4 proof → 5 offer"),
             *LANGUAGE_FIELDS,
+            *STYLE_FIELDS,
             *MODEL_FIELDS,
             f("script_direction", "Creative direction", "textarea", False, "creative", audio=True,
-              help="Type or record a rough idea. The writer uses it as a starting point."),
+              help="Type, or tap the mic and talk. We tidy it up as you go; edit anything before you submit."),
         ],
     },
     "ai_catalogue": {
@@ -227,7 +239,9 @@ def type_fields(ctype: str) -> list[dict]:
 
 def visible(field: dict, brief: dict) -> bool:
     cond = field.get("show_if")
-    return not cond or all(brief.get(k) in vals for k, vals in cond.items())
+    def hit(v, vals):  # a multi-select matches when any picked value is listed
+        return any(x in vals for x in v) if isinstance(v, list) else v in vals
+    return not cond or all(hit(brief.get(k), vals) for k, vals in cond.items())
 
 
 def _empty(v) -> bool:
