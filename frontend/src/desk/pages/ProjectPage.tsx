@@ -26,6 +26,7 @@ export default function ProjectPage() {
     if (p && !tab) setTab(p.status === "draft" || p.status === "needs_info" ? "brief" : can(me, "production") && p.summary.approved > p.summary.delivered && !p.summary.scripting && !p.summary.changes_requested ? "production" : "scripts");
   }, [p, tab, me]);
   const [dup, setDup] = useState(false);
+  const [editMeta, setEditMeta] = useState(false);
 
   if (err) return <Empty title="Couldn't open this project">{err}<p><Link to="/desk">Back to dashboard</Link></p></Empty>;
   if (!p || !tab) return <PageSkeleton />;
@@ -42,46 +43,54 @@ export default function ProjectPage() {
     <>
       {askUi}
       <Link to="/desk" className="link-arrow back"><Icon.back /> Briefs</Link>
-      <div className="page-head proj-head">
+      <div className="phead">
         <div className="grow">
-          <div className="eyebrow">{p.client?.name || p.client_name} · {t.label}{tier ? ` · ${tier.label}` : ""}</div>
           <h1>{p.title}</h1>
-          <div className="row" style={{ marginTop: 12 }}>
+          <div className="phead-meta">
             <Pill k={p.status === "active" ? "p_in" : p.status === "delivered" ? "p_delivered" : p.status}>{PROJECT_LABEL[p.status]}</Pill>
-            {p.quantity > 1 && <span className="chip-meta">{p.quantity} × {t.unit}</span>}
-            {p.due_date && <span className="chip-meta"><Icon.clock /> Due {fmtDate(p.due_date)}</span>}
-            {p.kam_name && <span className="chip-meta"><Icon.user /> {p.kam_name}</span>}
-            {p.submitted_at && <span className="chip-meta">Submitted {timeAgo(p.submitted_at)}</span>}
+            <span>{p.client?.name || p.client_name}</span>
+            <span>{t.label}{tier ? ` · ${tier.label}` : ""}{p.quantity > 1 ? ` · ${p.quantity} × ${t.unit}` : ""}</span>
+            <span>{p.due_date ? `Due ${fmtDate(p.due_date)}` : "No delivery date"}</span>
+            {!isDraft && p.kam_name && <span>{p.kam_name}</span>}
+            {can(me, "briefs") && <button className="linkbtn" onClick={() => setEditMeta(true)}>Edit details</button>}
           </div>
         </div>
         <div className="row">
-          {can(me, "briefs") && <button className="btn sm" onClick={() => setDup(true)}><Icon.copy /> Duplicate</button>}
-          {p.client && can(me, "clients") && <ClientLinkButton c={p.client} />}
-          {(me.role === "admin" || (p.status === "draft" && p.kam_id === me.id)) && <button className="btn sm ghost danger" onClick={del}><Icon.trash /> Delete</button>}
+          {!isDraft && p.client && can(me, "clients") && <ClientLinkButton c={p.client} />}
+          <details className="more">
+            <summary className="btn sm ghost" aria-label="More actions"><Icon.more /></summary>
+            <div className="more-menu card">
+              {isDraft && <button onClick={() => setTab(tab === "activity" ? "brief" : "activity")}>{tab === "activity" ? "Back to the brief" : "Messages & activity"}</button>}
+              {can(me, "briefs") && <button onClick={() => setDup(true)}><Icon.copy /> Duplicate</button>}
+              {isDraft && p.client && can(me, "clients") && <ClientLinkButton c={p.client} />}
+              {(me.role === "admin" || (p.status === "draft" && p.kam_id === me.id)) && <button className="danger" onClick={del}><Icon.trash /> Delete</button>}
+            </div>
+          </details>
         </div>
       </div>
+      {editMeta && <MetaModal p={p} setP={setP} onClose={() => setEditMeta(false)} />}
 
       {!isDraft && <div className="proj-progress card"><StageBar s={p.summary} /><div className="pp-legend">
         <span className="s-scripting">{p.summary.scripting} scripting</span><span className="s-client_review">{p.summary.client_review} pending approval</span>
         <span className="s-changes_requested">{p.summary.changes_requested} revisions</span><span className="s-p_ready">{p.summary.approved} approved</span>
         <span className="s-p_in">{p.summary.in_production} in production</span><span className="s-p_delivered">{p.summary.delivered} delivered</span></div></div>}
 
-      <FlowSteps p={p} isDraft={isDraft} go={setTab} />
+      {!isDraft && <FlowSteps p={p} isDraft={isDraft} go={setTab} />}
       {can(me, "scripts") && !isDraft && <GeneratePanel p={p} setP={setP} />}
 
       {p.status === "needs_info" && <div className="banner"><Icon.alert /><div><b>The creative team needs a few more details</b><br />{p.info_request}<br /><span className="small">Update the brief below, then submit it again.</span></div></div>}
 
-      <div className="tabs" role="tablist">
+      {!isDraft && <div className="tabs" role="tablist">
         {([["brief", `Brief${p.missing.length && isDraft ? ` · ${p.missing.length} to fill` : ""}`], ["scripts", "Scripts"], ...(can(me, "production") ? [["production", "Production"]] : []), ["activity", "Activity"]] as [Tab, string][]).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)} disabled={isDraft && k !== "brief" && k !== "activity"}>{l}
             {k === "scripts" && p.summary.changes_requested > 0 && <span className="badge count">{p.summary.changes_requested}</span>}
             {k === "production" && p.summary.approved - p.summary.delivered > 0 && <span className="badge count">{p.summary.approved - p.summary.delivered}</span>}
           </button>
         ))}
-      </div>
+      </div>}
 
       {dup && <DuplicateModal p={p} onClose={() => setDup(false)} />}
-      {tab === "brief" && <BriefTab p={p} setP={setP} run={run} />}
+      {tab === "brief" && <BriefTab key={p.tier} p={p} setP={setP} run={run} />}
       {tab === "scripts" && <ScriptsTab p={p} run={run} />}
       {tab === "production" && <ProductionTab p={p} setP={setP} />}
       {tab === "activity" && (
@@ -111,9 +120,7 @@ function BriefTab({ p, setP, run }: { p: Project; setP: (p: Project) => void; ru
   const [saving, setSaving] = useState("");
   const [askInfo, setAskInfo] = useState(false);
   const [note, setNote] = useState("");
-  const [meta, setMeta] = useState({ title: p.title, due_date: p.due_date, tier: p.tier });
-  useEffect(() => { setMeta((m) => (m.title === p.title ? m : { ...m, title: p.title })); }, [p.title]);
-  const debounced = useDebounced(brief, 900);
+    const debounced = useDebounced(brief, 900);
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
@@ -150,27 +157,14 @@ function BriefTab({ p, setP, run }: { p: Project; setP: (p: Project) => void; ru
   }
   return (
     <>
-      <details className="card bmeta">
-        <summary><span className="grow"><b>{meta.title}</b><small>{[t.tiers.find((x) => x.id === meta.tier)?.label, meta.due_date ? `due ${fmtDate(meta.due_date)}` : "no delivery date"].filter(Boolean).join(" · ")}</small></span><span className="linkbtn">Change name, package or date</span></summary>
-        <div className="brief-grid">
-          <label className="field"><span className="label">Project name</span><input type="text" value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} /></label>
-          <label className="field"><span className="label">Delivery date <em>optional</em></span><DateInput value={meta.due_date} onChange={(v) => setMeta({ ...meta, due_date: v })} /></label>
-          {t.tiers.length > 0 && <div className="field wide"><span className="label" id="l-tier">Package</span>
-            <div className="dchoice" role="radiogroup" aria-labelledby="l-tier">{t.tiers.map((x) => <button type="button" key={x.id} role="radio" aria-checked={meta.tier === x.id} className={meta.tier === x.id ? "on" : ""}
-              onClick={async () => { setMeta({ ...meta, tier: x.id }); try { const np = await desk.put<Project>(`/projects/${p.id}`, { tier: x.id, brief }); setP(np); setBrief(np.brief); } catch (e) { toast((e as Error).message, "error"); } }}>
-              {x.label}{x.max_sec ? ` · up to ${x.max_sec}s` : ""}</button>)}</div></div>}
-        </div>
-        {(meta.title !== p.title || meta.due_date !== p.due_date) &&
-          <button className="btn sm primary" style={{ marginTop: 14 }} onClick={() => run(() => desk.put<Project>(`/projects/${p.id}`, { title: meta.title, due_date: meta.due_date }), "Saved")}><Icon.save /> Save</button>}
-      </details>
-      <BriefForm cat={catalog} t={t} tier={meta.tier} brief={brief} onChange={setBrief} saving={saving} prefill={p.prefill}
+      <BriefForm cat={catalog} t={t} tier={p.tier} brief={brief} onChange={setBrief} saving={saving} prefill={p.prefill}
         review={<div className="breview"><BriefView cat={catalog} p={{ ...p, brief }} /></div>}
         onAutofill={isDraft ? autofill : undefined}
         footer={
           <div className="submitbar card">
             {isDraft ? (<>
               <div className="grow"><b>{missing ? `${missing} required field${missing > 1 ? "s" : ""} to go` : "The brief is ready to submit"}</b>
-                <p className="small muted" style={{ margin: 0 }}>{missing ? "Use the checklist to see what to ask the client for." : "The creative team will start on scripts as soon as you submit."}</p></div>
+                <p className="small muted" style={{ margin: 0 }}>{missing ? "Click any item under Still needed to jump to it." : "The creative team will start on scripts as soon as you submit."}</p></div>
               <button className="btn primary lg" disabled={!!missing || saving === "Saving…"} onClick={async () => {
                 await desk.put<Project>(`/projects/${p.id}`, { brief });
                 await run(() => desk.post<Project>(`/projects/${p.id}/submit`), p.status === "needs_info" ? "Brief re-submitted" : "Brief submitted. The creative team has it now.");
@@ -411,5 +405,28 @@ function GeneratePanel({ p, setP }: { p: Project; setP: (p: Project) => void }) 
         {(g.running || g.failed > 0) && <ul className="genp-runs">{g.runs.map((r) => <li key={r.job_id} className={r.status}><span>{r.slot} · Option {String.fromCharCode(64 + r.n)}</span><em>{r.step || (r.status === "queued" ? "Waiting to start" : r.status)}</em></li>)}</ul>}
       </>}
     </div>
+  );
+}
+
+function MetaModal({ p, setP, onClose }: { p: Project; setP: (p: Project) => void; onClose: () => void }) {
+  const { catalog } = useDesk();
+  const toast = useToast();
+  const t = typeOf(catalog, p.creative_type);
+  const [m, setM] = useState({ title: p.title, due_date: p.due_date, tier: p.tier });
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    try { setP(await desk.put<Project>(`/projects/${p.id}`, m)); toast("Saved"); onClose(); }
+    catch (e) { toast((e as Error).message, "error"); } finally { setBusy(false); }
+  }
+  return (
+    <Modal title="Project details" onClose={onClose}
+      actions={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !m.title.trim()} onClick={save}>Save</button></>}>
+      <label className="field"><span className="label">Project name</span><input type="text" value={m.title} onChange={(e) => setM({ ...m, title: e.target.value })} /></label>
+      <label className="field"><span className="label">Delivery date <em>optional</em></span><DateInput value={m.due_date} onChange={(v) => setM({ ...m, due_date: v })} /></label>
+      {t.tiers.length > 0 && <div className="field"><span className="label" id="l-tier">Package</span>
+        <div className="dchoice" role="radiogroup" aria-labelledby="l-tier">{t.tiers.map((x) => <button type="button" key={x.id} role="radio" aria-checked={m.tier === x.id} className={m.tier === x.id ? "on" : ""}
+          onClick={() => setM({ ...m, tier: x.id })}>{x.label}{x.max_sec ? ` · up to ${x.max_sec}s` : ""}</button>)}</div></div>}
+    </Modal>
   );
 }

@@ -275,9 +275,7 @@ export function BriefForm({ cat: _cat, t, tier = "", brief, onChange: setBrief, 
 }) {
   const onChange = (b: Record<string, unknown>) => setBrief(fixDependents(t, tier, b));
   const toast = useToast();
-  const req = t.fields.filter((f) => f.required && visibleField(f, brief));
   const missing = missingOf(t, brief);
-  const pct = req.length ? Math.round(((req.length - missing.length) / req.length) * 100) : 100;
   const assets = t.fields.filter((f) => f.asset);
   const copyChecklist = () => {
     const lines = [`Hi! To get started on your ${t.label.toLowerCase()} creatives, could you please share:`, ""];
@@ -372,26 +370,18 @@ export function BriefForm({ cat: _cat, t, tier = "", brief, onChange: setBrief, 
               const i = steps.findIndex((st) => st.fields.includes(f));
               return <button key={f.key} type="button" className="chip-meta warn" onClick={() => { go(i); setTimeout(() => document.getElementById(`w-${f.key}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 350); }}>{f.label}</button>;
             })}</div>}
+            {assets.length > 0 && <details className="bmore">
+              <summary>Get from the client <small>{assets.filter((f) => isEmpty(brief[f.key])).length} still to collect</small></summary>
+              <ul className="assetlist">
+                {assets.map((f) => { const has = !isEmpty(brief[f.key]); return <li key={f.key} className={has ? "done" : ""}><span>{has ? <Icon.check /> : <i />}</span>{f.label}{f.required && !has && <span className="req">*</span>}</li>; })}
+              </ul>
+              <button type="button" className="btn sm" onClick={copyChecklist} style={{ marginTop: 10 }}><Icon.copy /> Copy request for client</button>
+            </details>}
             {review}
             {footer}
           </section>
         )}
       </div>
-      <aside className="brief-side">
-        <div className="card">
-          <div className="sec-row"><h3>Brief progress</h3><span className="small muted">{saving}</span></div>
-          <div className="dmeter"><i style={{ width: `${pct}%` }} className={pct === 100 ? "full" : ""} /></div>
-          <p className="small" style={{ margin: "8px 0 0" }}><b>{pct}%</b> · {missing.length ? `${missing.length} required field${missing.length > 1 ? "s" : ""} to go` : "All required fields are filled in. You can submit."}</p>
-          {missing.length > 0 && <ul className="misslist">{missing.map((f) => <li key={f.key}><a href={`#w-${f.key}`} onClick={(e) => { e.preventDefault(); document.getElementById(`w-${f.key}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>{f.label}</a>{f.asset && <span className="asset-tag">Client</span>}</li>)}</ul>}
-        </div>
-        <div className="card">
-          <h3>Get from the client</h3>
-          <ul className="assetlist">
-            {assets.map((f) => { const has = !isEmpty(brief[f.key]); return <li key={f.key} className={has ? "done" : ""}><span>{has ? <Icon.check /> : <i />}</span>{f.label}{f.required && !has && <span className="req">*</span>}</li>; })}
-          </ul>
-          <button className="btn sm block" onClick={copyChecklist} style={{ marginTop: 12 }}><Icon.copy /> Copy request for client</button>
-        </div>
-      </aside>
     </div>
   );
 }

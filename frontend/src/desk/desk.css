@@ -1024,3 +1024,17 @@ dd .playnote { margin-top: 6px; display: inline-flex; }
 .bmeta[open] > summary { border-bottom: 1px solid var(--line); }
 .bmeta > .brief-grid, .bmeta > .btn { margin: 0 14px 14px; }
 .bsteps { background: var(--s1); box-shadow: 0 6px 16px -12px rgba(20, 24, 40, .35); } .bsteps button.on { background: var(--accent-soft); }
+
+/* ---- Simplified project page: one header line, one column ---- */
+.phead { display: flex; align-items: flex-start; gap: 16px; margin: 6px 0 18px; max-width: 920px; }
+.phead h1 { margin: 0; font-size: 26px; }
+.phead-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; color: var(--muted); font-size: 13px; }
+.phead-meta .linkbtn { font-size: 13px; }
+.more { position: relative; }
+.more > summary { list-style: none; cursor: pointer; }
+.more > summary::-webkit-details-marker { display: none; }
+.more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 210px; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.more-menu button, .more-menu .btn { justify-content: flex-start; width: 100%; border: 0; background: none; box-shadow: none; padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 14px; display: flex; gap: 8px; align-items: center; color: var(--ink); cursor: pointer; }
+.more-menu button:hover { background: var(--accent-soft); }
+.more-menu .danger { color: var(--bad, #c0392b); }
+.brief-layout { grid-template-columns: minmax(0, 1fr); max-width: 920px; }
