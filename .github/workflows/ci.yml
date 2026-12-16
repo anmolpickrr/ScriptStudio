@@ -38,7 +38,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: docker build -t scriptstudio:ci .
-      - name: Container end-to-end (demo AI, real product page, mounted data disk)
+      - name: Container end-to-end (demo AI, repo-hosted product page, mounted data disk)
+        env:
+          # A product page kept in this repo (ci/product-page.html), so a third-party store
+          # rate-limiting the CI runner can never fail the build.
+          PRODUCT_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.event.pull_request.head.sha || github.sha }}/ci/product-page.html
         run: |
           set -euo pipefail
           docker volume create data
@@ -49,7 +53,7 @@ jobs:
           B=http://localhost:8080; C=(-c jar -b jar); H=(-H "X-Requested-With: scriptwright" -H "Content-Type: application/json")
           curl -fsS $B/ | grep -q '<div id="root">'
           curl -fsS "${C[@]}" $B/api/config | jq -e '.user.guest == true'
-          ID=$(curl -fsS "${C[@]}" "${H[@]}" -X POST $B/api/jobs -d '{"product_url":"https://www.allbirds.com/products/mens-tree-runners","client_brief":"Launch a 30 second Reel that drives first purchase among commuters.","product_copy":"Lightweight everyday sneaker. Breathable eucalyptus tree fiber upper. Machine washable. Cushioned midsole for all-day comfort.","platform":"instagram_reels","duration_sec":30}' | jq -r .id)
+          ID=$(curl -fsS "${C[@]}" "${H[@]}" -X POST $B/api/jobs -d '{"product_url":"'"$PRODUCT_URL"'","client_brief":"Launch a 30 second Reel that drives first purchase among commuters.","product_copy":"Lightweight everyday sneaker. Breathable eucalyptus tree fiber upper. Machine washable. Cushioned midsole for all-day comfort.","platform":"instagram_reels","duration_sec":30}' | jq -r .id)
           for i in $(seq 1 60); do S=$(curl -fsS "${C[@]}" $B/api/jobs/$ID | jq -r .status); echo "$S"; [[ "$S" =~ ^(queued|running)$ ]] || break; sleep 2; done
           curl -fsS "${C[@]}" $B/api/jobs/$ID | jq '{status, error, title: .script.title, facts: (.dossier.facts | length)}'
           [[ "$S" =~ ^(ready|needs_review)$ ]]
