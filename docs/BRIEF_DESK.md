@@ -176,3 +176,11 @@ separate change that needs the Tracker owner's approval.
 - The spell-check sends the dictated text to api.languagetool.org. Set `DESK_POLISH=off` on the server to keep everything in-house (the local tidy still runs). If the service is down or the text isn't English, the text is left as it is.
 - The separate Record / Attach audio buttons are gone from Creative direction; older briefs with a voice note still play it. Brand-name pronunciation keeps its recorder, since the sound itself is the point.
 - **Character & style** (AI UGC, Static, Carousel): Human / UGC, Cartoon / animated character, Human + cartoon, AI avatar, Product-focused / lifestyle, Other (describe it). Pick one or more; optional, so older briefs aren't affected.
+
+## Guided brief (fast entry)
+
+- **Start screen:** client, product link, creative type and package. With a link, the brief opens with the product name, price/offer and selling points already filled from the page.
+- **Brand memory:** a new brief for an existing client copies the brand answers from that client's latest brief (logo, colours, guidelines, product media link, pronunciation, language, platforms and sizes, subtitles, voice, style, CTA, mandatory text, look, rules, approver). Only fields the new creative type has are copied; per-creative answers (product, model, idea) are never copied.
+- **Accuracy:** name and price come from the page's structured data. Selling points are drafted by AI from the page text, and each is kept only if its supporting words appear on the page. Typed values are never overwritten. Every filled field carries a "From product page" / "From last brief" tag until someone changes it.
+- **Four short steps:** Product › Look & format › Story › Brand & sign-off › Review. In each step, filled answers fold into one "N filled for you · Review" line, optional extras sit behind "Add more detail", and the step bar shows what's left per step. Review shows the whole brief, jumps to anything missing, and holds Submit.
+- API: `POST /api/desk/projects/{id}/autofill {url}` (draft or needs-details briefs only; people who can write briefs).

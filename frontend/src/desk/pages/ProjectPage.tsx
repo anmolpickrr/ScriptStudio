@@ -140,9 +140,18 @@ function BriefTab({ p, setP, run }: { p: Project; setP: (p: Project) => void; ru
   );
 
   const missing = p.missing.length;
+  async function autofill(url: string) {
+    try {
+      await desk.put<Project>(`/projects/${p.id}`, { brief });  // keep anything typed in the last second
+      const r = await desk.post<Project & { autofill: { filled: string[]; images: string[]; note: string } }>(`/projects/${p.id}/autofill`, { url });
+      first.current = true; setP(r); setBrief(r.brief);
+      return r.autofill;
+    } catch (e) { toast((e as Error).message, "error"); }
+  }
   return (
     <>
-      <section className="card" style={{ marginBottom: 14 }}>
+      <details className="card bmeta">
+        <summary><span className="grow"><b>{meta.title}</b><small>{[t.tiers.find((x) => x.id === meta.tier)?.label, meta.due_date ? `due ${fmtDate(meta.due_date)}` : "no delivery date"].filter(Boolean).join(" · ")}</small></span><span className="linkbtn">Change name, package or date</span></summary>
         <div className="brief-grid">
           <label className="field"><span className="label">Project name</span><input type="text" value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} /></label>
           <label className="field"><span className="label">Delivery date <em>optional</em></span><DateInput value={meta.due_date} onChange={(v) => setMeta({ ...meta, due_date: v })} /></label>
@@ -153,8 +162,10 @@ function BriefTab({ p, setP, run }: { p: Project; setP: (p: Project) => void; ru
         </div>
         {(meta.title !== p.title || meta.due_date !== p.due_date) &&
           <button className="btn sm primary" style={{ marginTop: 14 }} onClick={() => run(() => desk.put<Project>(`/projects/${p.id}`, { title: meta.title, due_date: meta.due_date }), "Saved")}><Icon.save /> Save</button>}
-      </section>
-      <BriefForm cat={catalog} t={t} tier={meta.tier} brief={brief} onChange={setBrief} saving={saving}
+      </details>
+      <BriefForm cat={catalog} t={t} tier={meta.tier} brief={brief} onChange={setBrief} saving={saving} prefill={p.prefill}
+        review={<div className="breview"><BriefView cat={catalog} p={{ ...p, brief }} /></div>}
+        onAutofill={isDraft ? autofill : undefined}
         footer={
           <div className="submitbar card">
             {isDraft ? (<>

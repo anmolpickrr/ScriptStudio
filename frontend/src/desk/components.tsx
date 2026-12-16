@@ -227,9 +227,51 @@ function AutoSpecs({ t, brief }: { t: CType; brief: Record<string, unknown> }) {
   return <div className="autospecs wide">{items.map(([k, v]) => <span key={k} className="chip-meta"><Icon.check /> <b>{k}:</b> {v}</span>)}</div>;
 }
 
-/** The whole brief, grouped into sections, with a sticky completeness panel and a client checklist. */
-export function BriefForm({ cat, t, tier = "", brief, onChange: setBrief, saving, footer }: {
+const BRIEF_STEPS = [
+  { id: "product", title: "Product", desc: "What we're advertising and what the ad should say.", sections: ["basics", "messaging"] },
+  { id: "format", title: "Look & format", desc: "Where it runs, its size and how it should look.", sections: ["format", "visual"] },
+  { id: "story", title: "Story", desc: "Who's on screen, the voice, and your idea. Talk or type.", sections: ["creative"] },
+  { id: "brand", title: "Brand & sign-off", desc: "Brand files, rules and who approves.", sections: ["assets", "approvals"] },
+];
+// worth asking even though optional
+const ALWAYS = new Set(["script_direction", "creative_style", "offer", "brand_colors"]);
+
+/** Paste a product link; we read the page and fill the product details. */
+function LinkFill({ brief, onChange, onAutofill }: { brief: Record<string, unknown>; onChange: (b: Record<string, unknown>) => void;
+  onAutofill: (url: string) => Promise<{ images?: string[]; filled?: string[]; note?: string } | void> }) {
+  const links = (brief.product_links as string[] | undefined) || [];
+  const [url, setUrl] = useState(links[0] || "");
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<{ images?: string[]; filled?: string[]; note?: string } | null>(null);
+  const fill = async () => {
+    const u = url.trim();
+    if (!u) return;
+    setBusy(true);
+    try { setRes((await onAutofill(u)) || null); } finally { setBusy(false); }
+  };
+  return (
+    <div className="linkfill">
+      <label className="label" htmlFor="f-product_links">Product link<span className="req" aria-label="required">*</span><span className="hint-inline">We'll read the page and fill in the details</span></label>
+      <div className="linkfill-row">
+        <input id="f-product_links" type="url" inputMode="url" placeholder="https://brand.com/products/…" value={url}
+          onChange={(e) => { setUrl(e.target.value); onChange({ ...brief, product_links: [e.target.value, ...links.slice(1)].filter(Boolean) }); }}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); fill(); } }} />
+        <button type="button" className="btn primary" onClick={fill} disabled={busy || !url.trim()}>{busy ? <><Spinner /> Reading page…</> : <><Icon.spark /> Fill from page</>}</button>
+      </div>
+      {res && <div className="linkfill-res">
+        {res.images && res.images.length > 0 && <div className="linkfill-imgs">{res.images.slice(0, 4).map((src) => <img key={src} src={src} alt="" loading="lazy" referrerPolicy="no-referrer" />)}</div>}
+        <span className="small">{res.filled?.length ? `Filled ${res.filled.length} field${res.filled.length > 1 ? "s" : ""} from the page. Check them below.` : res.note || "Nothing new to fill: those fields already have answers."}</span>
+      </div>}
+    </div>
+  );
+}
+
+/** The brief as four short steps (Product › Look & format › Story › Brand & sign-off), then a review.
+ * Answers filled for the user (from the product page or the client's last brief) fold into one line per step;
+ * optional extras sit behind "Add more detail", so each step shows only what still needs a person. */
+export function BriefForm({ cat: _cat, t, tier = "", brief, onChange: setBrief, saving, footer, prefill = {}, onAutofill, review }: {
   cat: Catalog; t: CType; tier?: string; brief: Record<string, unknown>; onChange: (b: Record<string, unknown>) => void; saving?: string; footer?: ReactNode;
+  prefill?: Record<string, string>; onAutofill?: (url: string) => Promise<{ images?: string[]; filled?: string[]; note?: string } | void>; review?: ReactNode;
 }) {
   const onChange = (b: Record<string, unknown>) => setBrief(fixDependents(t, tier, b));
   const toast = useToast();
@@ -245,42 +287,95 @@ export function BriefForm({ cat, t, tier = "", brief, onChange: setBrief, saving
     lines.push("", "A Google Drive link works best for images and videos. Thanks!");
     navigator.clipboard?.writeText(lines.join("\n")).then(() => toast("Message copied. Paste it into WhatsApp or email.", "ok"), () => toast("Your browser blocked copying. Please try again.", "error"));
   };
+  const [step, setStep] = useState(0);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const top = useRef<HTMLDivElement>(null);
+  const steps = BRIEF_STEPS.map((st) => {
+    const fields = t.fields.filter((f) => st.sections.includes(f.section) && visibleField(f, brief) && !(onAutofill && f.key === "product_links"));
+    const filled = fields.filter((f) => prefill[f.key] && !isEmpty(brief[f.key]) && !missing.includes(f));
+    const extra = fields.filter((f) => !f.required && !ALWAYS.has(f.key) && isEmpty(brief[f.key]) && !filled.includes(f));
+    const ask = fields.filter((f) => !filled.includes(f) && !extra.includes(f));
+    return { ...st, fields, filled, extra, ask, todo: fields.filter((f) => missing.includes(f)).length };
+  }).filter((st) => st.fields.length);
+  const last = steps.length;  // the review comes after the last step
+  const go = (i: number) => { setStep(i); top.current?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  const cur = steps[Math.min(step, last - 1)];
+  const field = (f: Field) => {
+    const miss = f.required && missing.includes(f);
+    return (
+      <div key={f.key} id={`w-${f.key}`} className={`field ${["textarea", "urls", "multi", "checklist", "palette"].includes(f.type) || f.audio || (f.type === "select" && f.options!.length <= 6 && f.options!.join("").length > 40) ? "wide" : ""}`}>
+        <label className="label" htmlFor={`f-${f.key}`} id={`l-${f.key}`}>
+          {f.label}{f.required ? <span className="req" aria-label="required">*</span> : <em>optional</em>}
+          {f.asset && <span className="asset-tag">From client</span>}
+          {prefill[f.key] && <span className="src-tag" title="Filled for you. Change it if it's wrong.">{prefill[f.key] === "product page" ? "From product page" : "From last brief"}</span>}
+          {miss && <span className="miss-dot" title="Required" />}
+        </label>
+        {f.type === "textarea" && f.audio ? <div className="mic-field">
+          <FieldInput f={f} value={brief[f.key]} onChange={(v) => onChange({ ...brief, [f.key]: v })} />
+          <Dictate value={String(brief[f.key] || "")} onChange={(v) => onChange({ ...brief, [f.key]: v })} />
+        </div>
+        : <FieldInput f={f.type === "select" && (f.option_map || f.tier_options) ? { ...f, options: optionsFor(f, tier, brief) } : f} value={brief[f.key]} onChange={(v) => onChange({ ...brief, [f.key]: v })} />}
+        {f.type === "textarea" && hasFormatting(String(brief[f.key] || "")) && <div className="rpreview"><span className="small muted">Preview</span><RichText text={String(brief[f.key])} /></div>}
+        {f.audio && (f.type !== "textarea" || !!brief[`${f.key}_audio`]) && <VoiceNote label={f.label} value={brief[`${f.key}_audio`] as string | undefined} onChange={(id) => onChange({ ...brief, [`${f.key}_audio`]: id })} />}
+        {f.help && <p className="hint">{f.help}</p>}
+      </div>
+    );
+  };
   return (
     <div className="brief-layout">
-      <div className="brief-main">
-        {cat.sections.map((sec) => {
-          const fields = t.fields.filter((f) => f.section === sec.id && visibleField(f, brief));
-          if (!fields.length) return null;
-          return (
-            <section className="card brief-sec" key={sec.id} id={`sec-${sec.id}`}>
-              <h2>{sec.title}</h2><p className="hint" style={{ marginTop: 2 }}>{sec.desc}</p>
-              <div className="brief-grid">
-                {sec.id === "format" && <AutoSpecs t={t} brief={brief} />}
-                {fields.map((f) => {
-                  const miss = f.required && missing.includes(f);
-                  return (
-                    <div key={f.key} id={`w-${f.key}`} className={`field ${["textarea", "urls", "multi", "checklist", "palette"].includes(f.type) || f.audio || (f.type === "select" && f.options!.length <= 6 && f.options!.join("").length > 40) ? "wide" : ""}`}>
-                      <label className="label" htmlFor={`f-${f.key}`} id={`l-${f.key}`}>
-                        {f.label}{f.required ? <span className="req" aria-label="required">*</span> : <em>optional</em>}
-                        {f.asset && <span className="asset-tag">From client</span>}
-                        {miss && <span className="miss-dot" title="Required" />}
-                      </label>
-                      {f.type === "textarea" && f.audio ? <div className="mic-field">
-                        <FieldInput f={f} value={brief[f.key]} onChange={(v) => onChange({ ...brief, [f.key]: v })} />
-                        <Dictate value={String(brief[f.key] || "")} onChange={(v) => onChange({ ...brief, [f.key]: v })} />
-                      </div>
-                      : <FieldInput f={f.type === "select" && (f.option_map || f.tier_options) ? { ...f, options: optionsFor(f, tier, brief) } : f} value={brief[f.key]} onChange={(v) => onChange({ ...brief, [f.key]: v })} />}
-                      {f.type === "textarea" && hasFormatting(String(brief[f.key] || "")) && <div className="rpreview"><span className="small muted">Preview</span><RichText text={String(brief[f.key])} /></div>}
-                      {f.audio && (f.type !== "textarea" || !!brief[`${f.key}_audio`]) && <VoiceNote label={f.label} value={brief[`${f.key}_audio`] as string | undefined} onChange={(id) => onChange({ ...brief, [`${f.key}_audio`]: id })} />}
-                      {f.help && <p className="hint">{f.help}</p>}
-                    </div>
-                  );
-                })}
+      <div className="brief-main" ref={top}>
+        <nav className="bsteps" aria-label="Brief steps">
+          {steps.map((st, i) => (
+            <button key={st.id} type="button" className={`${i === step ? "on" : ""} ${st.todo ? "" : "ok"}`} aria-current={i === step ? "step" : undefined} onClick={() => go(i)}>
+              <i aria-hidden>{st.todo ? i + 1 : <Icon.check />}</i><span><b>{st.title}</b><small>{st.todo ? `${st.todo} to answer` : st.filled.length ? `${st.filled.length} filled for you` : "Done"}</small></span>
+            </button>))}
+          <button type="button" className={step === last ? "on" : ""} aria-current={step === last ? "step" : undefined} onClick={() => go(last)}>
+            <i aria-hidden><Icon.doc /></i><span><b>Review</b><small>{missing.length ? `${missing.length} left` : "Ready"}</small></span>
+          </button>
+        </nav>
+
+        {step < last ? (
+          <section className="card brief-sec bstep" key={cur.id}>
+            <div className="bstep-head"><h2>{cur.title}</h2><p className="hint">{cur.desc}</p></div>
+            {cur.id === "product" && onAutofill && <LinkFill brief={brief} onChange={onChange} onAutofill={onAutofill} />}
+            {cur.filled.length > 0 && (
+              <div className={`bfilled ${open[cur.id] ? "open" : ""}`}>
+                <button type="button" className="bfilled-row" onClick={() => setOpen({ ...open, [cur.id]: !open[cur.id] })} aria-expanded={!!open[cur.id]}>
+                  <span className="bfilled-ic"><Icon.check /></span>
+                  <span className="grow"><b>{cur.filled.length} filled for you</b><small>{cur.filled.map((f) => f.label).join(" · ")}</small></span>
+                  <span className="linkbtn">{open[cur.id] ? "Hide" : "Review"}</span>
+                </button>
+                {open[cur.id] && <div className="brief-grid">{cur.filled.map(field)}</div>}
               </div>
-            </section>
-          );
-        })}
-        {footer}
+            )}
+            <div className="brief-grid">
+              {cur.id === "format" && <AutoSpecs t={t} brief={brief} />}
+              {cur.ask.map(field)}
+            </div>
+            {cur.ask.length === 0 && !cur.filled.length && <p className="muted small">Nothing to answer here.</p>}
+            {cur.extra.length > 0 && (
+              <details className="bmore" open={!!open[`x-${cur.id}`]} onToggle={(e) => setOpen({ ...open, [`x-${cur.id}`]: (e.target as HTMLDetailsElement).open })}>
+                <summary>Add more detail <small>{cur.extra.map((f) => f.label.toLowerCase()).join(", ")}</small></summary>
+                <div className="brief-grid">{cur.extra.map(field)}</div>
+              </details>
+            )}
+            <div className="bstep-nav">
+              {step > 0 ? <button type="button" className="btn ghost" onClick={() => go(step - 1)}><Icon.back /> {steps[step - 1].title}</button> : <span />}
+              <span className="small muted">{saving}</span>
+              <button type="button" className="btn primary" onClick={() => go(step + 1)}>{step + 1 < last ? <>Next: {steps[step + 1].title}</> : "Review brief"} <Icon.arrow /></button>
+            </div>
+          </section>
+        ) : (
+          <section className="card brief-sec bstep">
+            <div className="bstep-head"><h2>Review and submit</h2><p className="hint">Everything in one place. Click a step above to change anything.</p></div>
+            {missing.length > 0 && <div className="bmissing"><b>Still needed</b>{missing.map((f) => {
+              const i = steps.findIndex((st) => st.fields.includes(f));
+              return <button key={f.key} type="button" className="chip-meta warn" onClick={() => { go(i); setTimeout(() => document.getElementById(`w-${f.key}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 350); }}>{f.label}</button>;
+            })}</div>}
+            {review}
+            {footer}
+          </section>
+        )}
       </div>
       <aside className="brief-side">
         <div className="card">

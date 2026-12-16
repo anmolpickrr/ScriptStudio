@@ -96,7 +96,7 @@ export interface Project {
   brief: Record<string, unknown>; status: ProjectStatus; info_request: string; due_date: string; slots: Slot[];
   comments: Comment[]; activity?: Activity[]; created_at: string; updated_at: string; submitted_at: string;
   summary: Summary; missing: { key: string; label: string; section: string; asset: boolean }[];
-  client_name?: string; kam_name?: string; client?: Client; generation?: Generation;
+  client_name?: string; kam_name?: string; client?: Client; generation?: Generation; prefill?: Record<string, string>;
 }
 export interface GenRun { job_id: string; n: number; option_id: string; status: "queued" | "running" | "done" | "failed"; step?: string; slot_id: string; slot: string }
 export interface Generation { runs: GenRun[]; running: boolean; done: number; failed: number; total: number }

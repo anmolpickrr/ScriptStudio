@@ -969,3 +969,58 @@ dd .playnote { margin-top: 6px; display: inline-flex; }
 .mic-bar .linkbtn { margin-left: 8px; }
 .mic-help { color: var(--text-3); line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { .mic-btn.on, .mic-live i { animation: none; } }
+
+/* ---------- guided brief: steps, filled-for-you, more detail ---------- */
+.bsteps { position: sticky; top: 76px; z-index: 5; display: flex; gap: 4px; padding: 4px; margin-bottom: 10px; border-radius: 14px; background: var(--glass-bg, var(--s1)); border: 1px solid var(--line); backdrop-filter: blur(14px); overflow-x: auto; scrollbar-width: none; }
+.bsteps button { flex: 1 1 0; min-width: 132px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 0; border-radius: 10px; background: none; color: var(--text-2); cursor: pointer; text-align: left; }
+.bsteps button:hover { background: var(--glass-chip, rgba(0,0,0,.04)); }
+.bsteps button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.bsteps button.on { background: var(--s1); color: var(--text); box-shadow: 0 1px 3px rgba(20, 24, 40, .08); }
+.bsteps i { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 12px/1 inherit; font-style: normal; border: 1.5px solid var(--line-2); }
+.bsteps i svg { width: 13px; height: 13px; }
+.bsteps button.ok i { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+.bsteps button.on i { background: var(--accent); border-color: var(--accent); color: #fff; }
+.bsteps span { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.bsteps b { font-size: 13px; }
+.bsteps small { font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bstep-head h2 { margin: 0; font-size: 18px; }
+.bstep-head .hint { margin: 2px 0 4px; }
+.bstep-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.bfilled { margin: 10px 0 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--accent-soft); }
+.bfilled-row { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; }
+.bfilled-row:focus-visible { outline: 2px solid var(--accent); border-radius: 12px; }
+.bfilled-row b { display: block; font-size: 13px; }
+.bfilled-row small { display: block; font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62ch; }
+.bfilled-ic { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; }
+.bfilled-ic svg { width: 13px; height: 13px; }
+.bfilled.open { background: transparent; }
+.bfilled.open > .brief-grid { padding: 0 12px 12px; }
+.bmore { margin-top: 12px; }
+.bmore > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent); list-style: none; }
+.bmore > summary::-webkit-details-marker { display: none; }
+.bmore > summary::before { content: "+ "; }
+.bmore[open] > summary::before { content: "− "; }
+.bmore > summary small { font-weight: 400; color: var(--text-3); margin-left: 6px; }
+.src-tag { margin-left: 6px; padding: 1px 7px; border-radius: 99px; font-size: 10.5px; font-weight: 600; background: var(--accent-soft); color: var(--accent); }
+.linkfill { margin: 10px 0 4px; padding: 12px; border-radius: 12px; border: 1.5px dashed var(--accent); background: var(--accent-soft); }
+.linkfill .label { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.hint-inline { font-weight: 400; font-size: 12px; color: var(--text-3); }
+.linkfill-row { display: flex; gap: 8px; margin-top: 6px; }
+.linkfill-row input { flex: 1; min-width: 0; }
+.linkfill-row .btn { flex: none; }
+.linkfill-res { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: var(--text-2); }
+.linkfill-imgs { display: flex; gap: 4px; }
+.linkfill-imgs img { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; background: var(--s2); border: 1px solid var(--line); }
+.bmissing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0; font-size: 13px; }
+.bmissing .chip-meta { cursor: pointer; border: 0; }
+.breview { margin-top: 10px; max-height: none; }
+.bstep .submitbar { position: static; margin-top: 14px; box-shadow: none; }
+@media (max-width: 760px) { .bsteps { top: 60px; } .bsteps button { min-width: 112px; } .linkfill-row { flex-direction: column; } .bstep-nav .btn { flex: 1; } }
+.bmeta { margin-bottom: 10px; padding: 0 !important; }
+.bmeta > summary { display: flex; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; list-style: none; }
+.bmeta > summary::-webkit-details-marker { display: none; }
+.bmeta > summary b { display: block; font-size: 14px; }
+.bmeta > summary small { display: block; font-size: 12px; color: var(--text-3); }
+.bmeta[open] > summary { border-bottom: 1px solid var(--line); }
+.bmeta > .brief-grid, .bmeta > .btn { margin: 0 14px 14px; }
+.bsteps { background: var(--s1); box-shadow: 0 6px 16px -12px rgba(20, 24, 40, .35); } .bsteps button.on { background: var(--accent-soft); }

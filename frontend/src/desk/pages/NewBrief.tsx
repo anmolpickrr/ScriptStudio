@@ -18,6 +18,8 @@ export default function NewBrief() {
   const [type, setType] = useState("ai_ugc");
   const [tier, setTier] = useState("");
   const [due, setDue] = useState("");
+  const [link, setLink] = useState("");
+  const [phase, setPhase] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => { desk.get<Client[]>("/clients").then(setClients).catch((e) => toast(e.message, "error")); }, [toast]);
   const t = catalog.types.find((x) => x.id === type)!;
@@ -27,14 +29,19 @@ export default function NewBrief() {
     if (!clientId) { toast("Choose a client first.", "error"); return; }
     setBusy(true);
     try {
+      setPhase("Creating the brief…");
       const p = await desk.post<Project>("/projects", { client_id: clientId, creative_type: type, tier, due_date: due });
+      if (link.trim()) {
+        setPhase("Reading the product page…");
+        try { await desk.post(`/projects/${p.id}/autofill`, { url: link.trim() }); } catch { /* the brief opens anyway; the link can be retried there */ }
+      }
       nav(`/desk/p/${p.id}`, { replace: true });
-    } catch (e) { toast((e as Error).message, "error"); setBusy(false); }
+    } catch (e) { toast((e as Error).message, "error"); setBusy(false); setPhase(""); }
   };
   return (
     <div className="narrow">
       <div className="page-head"><div className="grow"><div className="eyebrow">New brief</div><h1>New requirement</h1>
-        <p>One brief per creative. Pick the client and the type; the brief form then asks only what that type needs. For several similar creatives, finish one brief and duplicate it.</p></div></div>
+        <p>Pick the client, paste the product link and choose what to make. We fill in what we can, from the product page and this client's last brief, so you only answer what's new.</p></div></div>
 
       <section className="card">
         <h2><span className="stepnum">1</span>Client</h2>
@@ -51,8 +58,14 @@ export default function NewBrief() {
         )}
       </section>
 
-      <section className="card" style={{ marginTop: 14 }}>
-        <h2><span className="stepnum">2</span>Creative type</h2>
+      <section className="card" style={{ marginTop: 10 }}>
+        <h2><span className="stepnum">2</span>Product link <em className="muted small" style={{ fontWeight: 400 }}>fills the brief for you</em></h2>
+        <input type="url" inputMode="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://brand.com/products/…" style={{ marginTop: 10 }} aria-label="Product link" />
+        <p className="hint">We read the product name, price and selling points from the page. You can check and change everything.</p>
+      </section>
+
+      <section className="card" style={{ marginTop: 10 }}>
+        <h2><span className="stepnum">3</span>Creative type</h2>
         <div className="typegrid">
           {catalog.types.map((x) => (
             <button key={x.id} className={`typecard ${type === x.id ? "on" : ""}`} onClick={() => setType(x.id)} aria-pressed={type === x.id}>
@@ -75,11 +88,11 @@ export default function NewBrief() {
       </section>
 
       <section className="card" style={{ marginTop: 14 }}>
-        <h2><span className="stepnum">3</span>Delivery date <em className="muted small" style={{ fontWeight: 400 }}>optional</em></h2>
+        <h2><span className="stepnum">4</span>Delivery date <em className="muted small" style={{ fontWeight: 400 }}>optional</em></h2>
         <DateInput value={due} onChange={(v) => setDue(v)} style={{ marginTop: 12, maxWidth: 260 }} aria-label="Delivery date" />
       </section>
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 18 }}>
-        <button className="btn primary lg" onClick={create} disabled={busy || !clientId}>{busy ? <Spinner /> : <>Continue to brief <Icon.arrow /></>}</button>
+        <button className="btn primary lg" onClick={create} disabled={busy || !clientId}>{busy ? <><Spinner /> {phase}</> : <>Start the brief <Icon.arrow /></>}</button>
       </div>
     </div>
   );

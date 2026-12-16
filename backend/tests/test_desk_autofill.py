@@ -1,0 +1,75 @@
+"""Brief Desk autofill: brand answers come from the client's last brief; product facts come from the product link."""
+import pytest
+from fastapi.testclient import TestClient
+
+from app import store as store_mod
+from app.config import settings
+from app.desk import autofill
+from app.ingest import product
+from app.main import app
+from tests.test_api import PRODUCT_HTML
+from tests.test_desk import UGC_BRIEF, call, ok, setup_people
+
+
+@pytest.fixture
+def c(tmp_path, monkeypatch):
+    monkeypatch.setattr(store_mod, "_store", store_mod.LocalStore(tmp_path))
+    monkeypatch.setattr(settings, "admin_passcode", "letmein")
+    monkeypatch.setattr(product, "fetch", lambda url, client=None, **kw: product.parse_html(url, PRODUCT_HTML))
+    return TestClient(app)
+
+
+def test_brand_memory_and_link_autofill(c):
+    adm, kam = setup_people(c)
+    client = ok(call(c, "POST", "/clients", kam, json={"name": "Dr. Veda"}))
+    first = ok(call(c, "POST", "/projects", kam, json={"client_id": client["id"], "creative_type": "ai_ugc", "brief": {
+        **UGC_BRIEF, "brand_colors": {"primary": ["#1B5E20"]}, "language": "English", "pronunciation": "Doc-tor Vay-da"}}))
+    assert not first.get("prefill")  # nothing to remember yet
+
+    # a second brief for the same brand arrives with the brand answers filled and marked
+    p = ok(call(c, "POST", "/projects", kam, json={"client_id": client["id"], "creative_type": "static"}))
+    b = p["brief"]
+    assert b["brand_colors"] == {"primary": ["#1B5E20"]} and b["language"] == "English"
+    assert p["prefill"]["brand_colors"] == "last brief" and "product_name" not in p["prefill"]
+    assert "pronunciation" not in p["prefill"]  # static briefs have no voiceover
+
+    # pasting the product link fills the product fields, never what was typed
+    ok(call(c, "PUT", f"/projects/{p['id']}", kam, json={"brief": {"offer": "Flat 20% off"}}))
+    r = ok(call(c, "POST", f"/projects/{p['id']}/autofill", kam, json={"url": "https://drveda.in/products/roll-on"}))
+    assert r["brief"]["product_name"] and r["brief"]["product_links"] == ["https://drveda.in/products/roll-on"]
+    assert r["brief"]["offer"] == "Flat 20% off" and "offer" not in r["autofill"]["filled"]
+    assert r["prefill"]["product_name"] == "product page"
+    # editing a filled value makes it the user's own
+    r = ok(call(c, "PUT", f"/projects/{p['id']}", kam, json={"brief": {"product_name": "Roll-On"}}))
+    assert "product_name" not in r["prefill"]
+    # only open briefs can be autofilled; only people who write briefs can do it
+    assert call(c, "POST", f"/projects/{p['id']}/autofill", adm, json={"url": "x.com"}).status_code in (200, 409)
+
+
+class _LLM:
+    def __init__(self, pts):
+        self.pts = pts
+
+    def structured(self, *, stage, system, user, schema, images=None):
+        return schema(points=[{"point": a, "evidence": b} for a, b in self.pts])
+
+
+def test_points_only_when_the_page_says_so():
+    page = product.parse_html("https://x.in/p", "<html><title>Sleep Oil | X</title><body><p>Made with lavender and chamomile. "
+                              "Helps you fall asleep faster.</p></body></html>")
+    got = autofill.from_page("https://x.in/p", _LLM([("Lavender and chamomile", "Made with lavender and chamomile"),
+                                                     ("Cures insomnia", "clinically proven to cure insomnia")]), fetch=lambda u: page)
+    assert got["fields"]["product_name"] == "Sleep Oil"
+    assert got["fields"]["key_highlights"] == "- Lavender and chamomile"  # the unsupported claim is dropped
+
+
+def test_unreadable_page_is_explained():
+    def boom(u):
+        raise RuntimeError("blocked")
+    got = autofill.from_page("https://x.in/p", None, fetch=boom)
+    assert got["fields"] == {} and "couldn't read" in got["note"]
+
+
+def test_offer_from_structured_price():
+    assert autofill._offer([{"offers": {"price": "499", "priceCurrency": "INR"}}]) == "₹499"
+    assert autofill._offer([{"variants": [{"price": "399", "compare_at_price": "499"}]}]) == "₹399 (was ₹499, 20% off)"

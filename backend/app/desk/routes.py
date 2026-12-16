@@ -33,6 +33,7 @@ from ..store import get_store
 from . import catalog
 from . import generate as gen
 from . import polish as pol
+from . import autofill as auto
 from .index import STAGES, get_index, rebuild, row_of
 
 router = APIRouter(prefix="/api/desk")
@@ -835,12 +836,15 @@ def create_project(body: ProjectCreate, a: Actor = Depends(need("briefs"))):
         raise HTTPException(404, "We couldn't find that client.")
     t = catalog.TYPES[body.creative_type]
     tier = body.tier if any(x["id"] == body.tier for x in t["tiers"]) else (t["tiers"][0]["id"] if t["tiers"] else "")
-    start = {**catalog.defaults(body.creative_type), "approver": c.get("contact_name", ""), **(body.brief or {})}
+    # brand answers come from this client's last brief, so a repeat client only answers what's new
+    mem = auto.brand_memory(store, get_index(store), {"id": "", "client_id": c["id"], "creative_type": body.creative_type})
+    start = {**catalog.defaults(body.creative_type), "approver": c.get("contact_name", ""), **mem, **(body.brief or {})}
     p = {"id": new_id("p"), "client_id": c["id"], "kam_id": a.id, "creative_type": body.creative_type,
          "tier": tier, "quantity": body.quantity, "auto_title": not body.title.strip(), "client_name_at_create": c["name"],
          "title": body.title.strip() or f"{c['name']} · {t['short']}", "status": "draft", "info_request": "",
          "due_date": body.due_date, "slots": [], "comments": [], "activity": [],
-         "created_at": utcnow(), "updated_at": utcnow(), "submitted_at": ""}
+         "created_at": utcnow(), "updated_at": utcnow(), "submitted_at": "",
+         "prefill": {k: "last brief" for k in mem if k not in (body.brief or {})}}
     _set_brief(p, start)
     _log(p, a, "created the project", client_visible=False)
     save_project(p)
@@ -888,6 +892,8 @@ def update_project(pid: str, body: ProjectUpdate, a: Actor = Depends(need("brief
         if body.brief is not None:
             before = p["brief"]
             _set_brief(p, {**before, **body.brief})
+            if p.get("prefill"):  # a value the user changed is theirs now, not "filled for you"
+                p["prefill"] = {k: v for k, v in p["prefill"].items() if before.get(k) == p["brief"].get(k)}
             if p["status"] not in ("draft",):
                 changed = [fd["label"] for fd in catalog.type_fields(p["creative_type"])
                            if before.get(fd["key"]) != p["brief"].get(fd["key"])]
@@ -1484,3 +1490,33 @@ def polish_text(body: PolishBody, a: Actor = Depends(actor)):
     """Fix spelling and grammar in dictated text. Returns the text unchanged if the free checker is unavailable."""
     text, fixes = pol.polish(body.text)
     return {"text": text, "fixes": fixes}
+
+
+class AutofillBody(BaseModel):
+    url: str = Field(min_length=4, max_length=2000)
+
+
+@router.post("/projects/{pid}/autofill")
+def autofill_from_link(pid: str, body: AutofillBody, a: Actor = Depends(need("briefs"))):
+    """Read the product page and fill the empty product fields. Values the user typed are never replaced."""
+    p = _load(pid)
+    if p["status"] not in ("draft", "needs_info"):
+        raise HTTPException(409, "This brief is already submitted. Edit the fields directly.")
+    try:
+        from ..llm import get_llm
+        llm = get_llm()
+    except Exception:  # noqa: BLE001 - page facts still work without the AI
+        llm = None
+    found = auto.from_page(body.url.strip(), llm)
+    with _lock:
+        p = _load(pid)
+        brief, prefill = dict(p["brief"]), dict(p.get("prefill") or {})
+        keys = {fd["key"] for fd in catalog.type_fields(p["creative_type"])}
+        if catalog._empty(brief.get("product_links")):
+            brief["product_links"] = [body.url.strip()]
+        done = auto.merge(brief, found["fields"], "product page", prefill, keys)
+        _set_brief(p, brief)
+        p["prefill"] = {k: v for k, v in prefill.items() if not catalog._empty(p["brief"].get(k))}
+        p["updated_at"] = utcnow()
+        save_project(p)
+    return {**view(p, a), "autofill": {"filled": done, "images": found["images"], "note": found["note"]}}
