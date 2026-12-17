@@ -12,6 +12,9 @@ from and the user can review it:
 from __future__ import annotations
 
 import logging
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 import re
 from typing import Optional
 
@@ -91,10 +94,46 @@ def _name(page) -> str:
     return re.split(r"\s+[|–—-]\s+", t)[0].strip()[:120] if t else ""
 
 
+_RUNS: dict = {}  # normalised url -> (started_at, Future); shared by /peek and /autofill
+_RUNS_LOCK = threading.Lock()
+_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="autofill")
+KEEP_SEC = 900
+
+
+def read_page(url: str) -> dict:
+    """from_page, started at most once per link every 15 minutes. A second caller (the "Start the brief"
+    click after the link was pasted) waits for the run already going instead of starting over."""
+    from ..ingest import product
+    try:
+        key = product.normalise_url(url)
+    except Exception:  # noqa: BLE001
+        key = url
+    with _RUNS_LOCK:
+        now = time.time()
+        for k in [k for k, (t, _) in _RUNS.items() if now - t > KEEP_SEC]:
+            _RUNS.pop(k, None)
+        run = _RUNS.get(key)
+        if run is None or (run[1].done() and not run[1].result().get("fields")):
+            run = (now, _POOL.submit(from_page, url))
+            _RUNS[key] = run
+    return run[1].result()
+
+
+def _points(name: str, text: str, llm=None):
+    user = f"Product: {name}\n\nPage text:\n{text[:12000]}"
+    if llm is not None:  # tests pass a fake
+        return llm.structured(stage="brief_points", system=SYSTEM, user=user, schema=_Points)
+    from .. import quick_llm
+    return quick_llm.ask(system=SYSTEM, user=user, schema=_Points)
+
+
 def from_page(url: str, llm=None, fetch=None) -> dict:
-    """Read the product page. Returns {"fields": {...}, "images": [...], "note": str}."""
+    """Read the product page. Returns {"fields": {...}, "images": [...], "note": str}.
+    Page facts (name, price, images) come straight from the page; the AI only adds selling points,
+    within a few seconds, and each must quote the page word for word."""
     from ..ingest import product
     fetch = fetch or (lambda u: product.fetch(u, quick=True))
+    t0 = time.time()
     try:
         page = fetch(url)
     except Exception as e:  # noqa: BLE001 - shown to the user; they can fill in by hand
@@ -107,16 +146,17 @@ def from_page(url: str, llm=None, fetch=None) -> dict:
     if offer:
         fields["offer"] = offer
     text = product.corpus(page) if hasattr(product, "corpus") else page.text
-    if llm is not None and text.strip():
+    t1 = time.time()
+    if text.strip():
         try:
-            got = llm.structured(stage="brief_points", system=SYSTEM, user=f"Product: {name}\n\nPage text:\n{text[:12000]}",
-                                 schema=_Points)
-            pts = [x.point.strip().rstrip(".") for x in got.points
+            got = _points(name, text, llm)
+            pts = [x.point.strip().rstrip(".") for x in (got.points if got else [])
                    if x.point.strip() and product.quote_in_source(x.evidence, text)][:5]
             if pts:
                 fields["key_highlights"] = "\n".join(f"- {x}" for x in pts)
         except Exception as e:  # noqa: BLE001 - the points are a bonus
             log.info("selling points skipped: %s", e)
+    log.info("autofill %s: page %.1fs, points %.1fs, %d fields", url[:80], t1 - t0, time.time() - t1, len(fields))
     return {"fields": fields, "images": page.image_urls[:6],
             "note": "" if fields else "We read the page but found no product details. Fill them in below."}
 

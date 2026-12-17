@@ -1496,18 +1496,27 @@ class AutofillBody(BaseModel):
     url: str = Field(min_length=4, max_length=2000)
 
 
+@router.post("/peek")
+def peek_link(body: AutofillBody, a: Actor = Depends(need("briefs"))):
+    """Start reading a product link as soon as it's pasted, so the brief opens already filled in."""
+    try:
+        from ..netsafe import check_url
+        check_url(body.url.strip())
+    except ImportError:
+        pass
+    except Exception as e:  # noqa: BLE001 - an unsafe or malformed link: the brief step will say why
+        return {"ok": False, "note": str(e)}
+    auto._POOL.submit(auto.read_page, body.url.strip())
+    return {"ok": True}
+
+
 @router.post("/projects/{pid}/autofill")
 def autofill_from_link(pid: str, body: AutofillBody, a: Actor = Depends(need("briefs"))):
     """Read the product page and fill the empty product fields. Values the user typed are never replaced."""
     p = _load(pid)
     if p["status"] not in ("draft", "needs_info"):
         raise HTTPException(409, "This brief is already submitted. Edit the fields directly.")
-    try:
-        from ..llm import get_llm
-        llm = get_llm()
-    except Exception:  # noqa: BLE001 - page facts still work without the AI
-        llm = None
-    found = auto.from_page(body.url.strip(), llm)
+    found = auto.read_page(body.url.strip())
     with _lock:
         p = _load(pid)
         brief, prefill = dict(p["brief"]), dict(p.get("prefill") or {})

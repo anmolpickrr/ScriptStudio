@@ -73,3 +73,34 @@ def test_unreadable_page_is_explained():
 def test_offer_from_structured_price():
     assert autofill._offer([{"offers": {"price": "499", "priceCurrency": "INR"}}]) == "₹499"
     assert autofill._offer([{"variants": [{"price": "399", "compare_at_price": "499"}]}]) == "₹399 (was ₹499, 20% off)"
+
+
+def test_read_page_runs_once_for_paste_then_start(monkeypatch):
+    import threading
+    import time as _t
+    from app.desk import autofill as auto
+    calls = []
+    gate = threading.Event()
+
+    def slow(url, llm=None, fetch=None):
+        calls.append(url)
+        gate.wait(2)
+        return {"fields": {"product_name": "Neem Wash"}, "images": [], "note": ""}
+    monkeypatch.setattr(auto, "from_page", slow)
+    auto._RUNS.clear()
+    auto._POOL.submit(auto.read_page, "https://shop.example.com/p/neem")  # the paste
+    _t.sleep(0.1)
+    gate.set()
+    got = auto.read_page("https://shop.example.com/p/neem")  # the "Start the brief" click
+    assert got["fields"]["product_name"] == "Neem Wash" and len(calls) == 1
+    auto._RUNS.clear()
+
+
+def test_quick_llm_gives_up_quietly(monkeypatch):
+    from app import quick_llm
+    from app.desk.autofill import _Points
+    monkeypatch.setattr(quick_llm, "_providers", lambda: [("x", "http://127.0.0.1:9/v1", "k", "m")])
+    monkeypatch.setattr(quick_llm.settings, "llm_provider", "gemini")
+    t = __import__("time").time()
+    assert quick_llm.ask(system="s", user="u", schema=_Points, budget=3) is None
+    assert __import__("time").time() - t < 4

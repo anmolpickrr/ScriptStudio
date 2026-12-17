@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Icon, Spinner, useToast } from "../../components/ui";
 import { Client, desk, Project } from "../api";
+import { API_BASE } from "../../api";
 import { useDesk } from "../DeskApp";
 import { ClientForm } from "./Clients";
 import { DateInput } from "../components";
@@ -25,6 +26,16 @@ export default function NewBrief() {
   const t = catalog.types.find((x) => x.id === type)!;
   useEffect(() => { setTier(t.tiers[0]?.id || ""); }, [type]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // wake the server (free hosting sleeps when idle) while the form is being filled in
+  useEffect(() => { fetch(API_BASE + "/api/health").catch(() => undefined); }, []);
+  // start reading the product page as soon as a link is pasted, so the brief opens already filled in
+  const [peeked, setPeeked] = useState("");
+  useEffect(() => {
+    const u = link.trim();
+    if (!/^https?:\/\/[^\s/]+\.[^\s]+/.test(u) || u === peeked) return;
+    const id = setTimeout(() => { setPeeked(u); desk.post("/peek", { url: u }).catch(() => undefined); }, 500);
+    return () => clearTimeout(id);
+  }, [link, peeked]);
   const create = async () => {
     if (!clientId) { toast("Choose a client first.", "error"); return; }
     setBusy(true);
@@ -33,7 +44,9 @@ export default function NewBrief() {
       const p = await desk.post<Project>("/projects", { client_id: clientId, creative_type: type, tier, due_date: due });
       if (link.trim()) {
         setPhase("Reading the product page…");
-        try { await desk.post(`/projects/${p.id}/autofill`, { url: link.trim() }); } catch { /* the brief opens anyway; the link can be retried there */ }
+        // usually instant (the page was read while the form was filled in); never wait more than 12s
+        await Promise.race([desk.post(`/projects/${p.id}/autofill`, { url: link.trim() }).catch(() => undefined),
+          new Promise((r) => setTimeout(r, 12000))]);
       }
       nav(`/desk/p/${p.id}`, { replace: true });
     } catch (e) { toast((e as Error).message, "error"); setBusy(false); setPhase(""); }
@@ -61,7 +74,7 @@ export default function NewBrief() {
       <section className="card" style={{ marginTop: 10 }}>
         <h2><span className="stepnum">2</span>Product link <em className="muted small" style={{ fontWeight: 400 }}>fills the brief for you</em></h2>
         <input type="url" inputMode="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://brand.com/products/…" style={{ marginTop: 10 }} aria-label="Product link" />
-        <p className="hint">We read the product name, price and selling points from the page. You can check and change everything.</p>
+        <p className="hint">{peeked && peeked === link.trim() ? "Reading the page now. Carry on, it'll be ready when you start." : "We read the product name, price and selling points from the page. You can check and change everything."}</p>
       </section>
 
       <section className="card" style={{ marginTop: 10 }}>
