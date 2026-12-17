@@ -152,7 +152,7 @@ export function FieldInput({ f, value, onChange }: { f: Field; value: unknown; o
       </select>
     ); }
     case "toggle": return (
-      <div className="seg-mini" style={{ marginLeft: 0 }} role="radiogroup" aria-labelledby={`l-${f.key}`}>
+      <div className="dchoice" role="radiogroup" aria-labelledby={`l-${f.key}`}>
         {[["Yes", true], ["No", false]].map(([l, v]) => <button type="button" key={String(l)} role="radio" aria-checked={value === v} className={value === v ? "on" : ""} onClick={() => onChange(v)}>{l as string}</button>)}
       </div>
     );
@@ -250,7 +250,7 @@ function LinkFill({ brief, onChange, onAutofill }: { brief: Record<string, unkno
     try { setRes((await onAutofill(u)) || null); } finally { setBusy(false); }
   };
   return (
-    <div className="linkfill">
+    <div className="linkfill" id="w-product_links">
       <label className="label" htmlFor="f-product_links">Product link<span className="req" aria-label="required">*</span><span className="hint-inline">We'll read the page and fill in the details</span></label>
       <div className="linkfill-row">
         <input id="f-product_links" type="url" inputMode="url" placeholder="https://brand.com/products/…" value={url}
@@ -296,7 +296,7 @@ export function BriefForm({ cat: _cat, t, tier = "", brief, onChange: setBrief, 
     return { ...st, fields, filled, extra, ask, todo: fields.filter((f) => missing.includes(f)).length };
   }).filter((st) => st.fields.length);
   const last = steps.length;  // the review comes after the last step
-  const go = (i: number) => { setStep(i); top.current?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  const go = (i: number) => { setStep(Math.max(0, Math.min(i, last))); top.current?.scrollIntoView({ behavior: "smooth", block: "start" }); };
   const cur = steps[Math.min(step, last - 1)];
   // the step panel fills the rest of the screen (the page itself doesn't scroll); only a very short
   // window scrolls inside the panel, with Back / Next always visible
@@ -376,10 +376,11 @@ export function BriefForm({ cat: _cat, t, tier = "", brief, onChange: setBrief, 
             </div>
           </section>
         ) : (
-          <section className="card brief-sec bstep">
+          <section className="card brief-sec bstep fit review" ref={fit}>
             <div className="bstep-head"><h2>Review and submit</h2><p className="hint">Everything in one place. Click a step above to change anything.</p></div>
             {missing.length > 0 && <div className="bmissing"><b>Still needed</b>{missing.map((f) => {
-              const i = steps.findIndex((st) => st.fields.includes(f));
+              // the product link lives in the "Fill from page" box on the Product step, not in its field list
+              const i = Math.max(0, f.key === "product_links" ? steps.findIndex((st) => st.id === "product") : steps.findIndex((st) => st.fields.includes(f)));
               return <button key={f.key} type="button" className="chip-meta warn" onClick={() => { go(i); setTimeout(() => document.getElementById(`w-${f.key}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 350); }}>{f.label}</button>;
             })}</div>}
             {assets.length > 0 && <details className="bmore">

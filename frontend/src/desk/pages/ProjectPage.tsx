@@ -164,8 +164,13 @@ function BriefTab({ p, setP, run }: { p: Project; setP: (p: Project) => void; ru
           <div className="submitbar card">
             {isDraft ? (<>
               <div className="grow"><b>{missing ? `${missing} required field${missing > 1 ? "s" : ""} to go` : "The brief is ready to submit"}</b>
-                <p className="small muted" style={{ margin: 0 }}>{missing ? "Click any item under Still needed to jump to it." : "The creative team will start on scripts as soon as you submit."}</p></div>
-              <button className="btn primary lg" disabled={!!missing || saving === "Saving…"} onClick={async () => {
+                <p className="small muted" style={{ margin: 0 }}>{missing ? `Still needed: ${p.missing.map((m) => m.label).join(", ")}.` : "The creative team will start on scripts as soon as you submit."}</p></div>
+              <button className="btn primary lg" disabled={saving === "Saving…"} onClick={async () => {
+                if (missing) {  // take them to the first unanswered question instead of a dead button
+                  toast(`Fill in ${missing} more required field${missing > 1 ? "s" : ""} first. Taking you to the first one.`, "error");
+                  (document.querySelector(".bmissing button") as HTMLButtonElement | null)?.click();
+                  return;
+                }
                 await desk.put<Project>(`/projects/${p.id}`, { brief });
                 await run(() => desk.post<Project>(`/projects/${p.id}/submit`), p.status === "needs_info" ? "Brief re-submitted" : "Brief submitted. The creative team has it now.");
               }}><Icon.share /> {p.status === "needs_info" ? "Submit again" : "Submit brief"}</button>

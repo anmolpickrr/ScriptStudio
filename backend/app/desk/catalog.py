@@ -258,7 +258,7 @@ def _empty(v) -> bool:
     return False
 
 
-LINK = re.compile(r"^https?://[^\s/]+\.[^\s]+$", re.I)
+LINK = re.compile(r"^(https?://[^\s/]+\.[^\s]+|[^\s/:]+\.[^\s/]+/[^\s]+)$", re.I)  # full link, or domain + path
 BARE_SITE = re.compile(r"^(https?://)?(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+/?$", re.I)
 
 

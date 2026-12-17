@@ -1084,3 +1084,10 @@ button.dpal-sw { border: 0; padding: 0; cursor: pointer; }
 .bstep .field > .voicenote { margin-top: 6px; }
 .bstep .field:has(> .voicenote) > .hint, .bstep .field.wide:has(input[type=checkbox]) > .hint { display: none; }
 .app.desk.has-side main.content:has(.bstep.fit), .app.desk main.content:has(.bstep.fit) { padding-bottom: 14px; }
+/* Review step fits the screen: the summary scrolls inside, Submit stays visible */
+.bstep.fit.review { overflow: hidden; padding-bottom: 12px; }
+.bstep.fit.review .breview { flex: 1; min-height: 0; overflow: auto; margin-top: 6px; padding-right: 4px; }
+.bstep.fit.review .submitbar { flex: none; margin-top: 10px; }
+.bstep.fit.review .bmissing, .bstep.fit.review > .bmore { flex: none; }
+@media (min-width: 1200px) { .breview .bv-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.breview .bv-sec { margin-bottom: 4px; }

@@ -142,9 +142,20 @@ export function isEmpty(v: unknown) {
   if (typeof v === "object") return !Object.values(v as object).some((x) => (Array.isArray(x) ? x.length : !!x));
   return false;
 }
+// same rules as the server (catalog.valid_value): a link field needs a real link, not just a web address
+const LINK = /^(https?:\/\/[^\s/]+\.\S+|[^\s/:]+\.[^\s/]+\/\S+)$/i;
+const BARE_SITE = /^(https?:\/\/)?(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+\/?$/i;
+export function validValue(f: Field, v: unknown): boolean {
+  if (isEmpty(v)) return false;
+  if (f.type === "url") return typeof v === "string" && LINK.test(v.trim());
+  if (f.type === "urls") return Array.isArray(v) && v.some((x) => typeof x === "string" && LINK.test(x.trim()));
+  if ((f.type === "text" || f.type === "textarea") && typeof v === "string") return !BARE_SITE.test(v.trim());
+  return true;
+}
+
 export function missingOf(t: CType, brief: Record<string, unknown>) {
   return t.fields.filter((f) => f.required && visibleField(f, brief) && !(f.audio && brief[`${f.key}_audio`])
-    && (f.type === "toggle" ? brief[f.key] === undefined || brief[f.key] === null : isEmpty(brief[f.key])));
+    && (f.type === "toggle" ? brief[f.key] === undefined || brief[f.key] === null : !validValue(f, brief[f.key])));
 }
 
 // ------------------------------------------------------------------ orders (indexed list)
