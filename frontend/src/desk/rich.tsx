@@ -41,6 +41,7 @@ export function PaletteInput({ value, onChange, id }: { value: unknown; onChange
       {(["primary", "secondary"] as const).map((k) => (
         <ColourRow key={k} label={k === "primary" ? "Primary" : "Secondary"} list={p[k] || []} onChange={(l) => set(k, l)} />
       ))}
+      {all.length > 0 && <button type="button" className="linkbtn dpal-reset" onClick={() => { onChange({ primary: [], secondary: [] }); setFound([]); }}>Reset all colours</button>}
       <div className="dpal-file">
         <input ref={file} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && extract(e.target.files[0])} />
         <button type="button" className="btn ghost sm" onClick={() => file.current?.click()} disabled={busy}><Icon.upload /> {busy ? "Reading the file…" : "Pull colours from a file"}</button>
@@ -64,31 +65,65 @@ export function PaletteInput({ value, onChange, id }: { value: unknown; onChange
   );
 }
 
+const HEX1 = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i;
+
+/** A colour picker that only saves when confirmed: dragging in the picker just previews the colour. */
+function ColourPop({ start, title, confirm, onDone, onClose }: { start: string; title: string; confirm: string; onDone: (c: string) => void; onClose: () => void }) {
+  const [c, setC] = useState(full(start));
+  const [txt, setTxt] = useState(full(start));
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const out = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    setTimeout(() => document.addEventListener("mousedown", out));
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", out); document.removeEventListener("keydown", esc); };
+  }, [onClose]);
+  const ok = HEX1.test(txt.trim());
+  const save = () => { if (ok) { onDone(full(txt.trim().startsWith("#") ? txt.trim() : `#${txt.trim()}`)); onClose(); } };
+  return (
+    <div className="cpop card" ref={box} role="dialog" aria-label={title}>
+      <b className="small">{title}</b>
+      <div className="cpop-row">
+        <label className="cpop-sw" style={{ background: ok ? full(txt.trim().startsWith("#") ? txt.trim() : `#${txt.trim()}`) : c }}>
+          <input type="color" value={c} aria-label="Choose a colour" onChange={(e) => { const v = e.target.value.toUpperCase(); setC(v); setTxt(v); }} />
+        </label>
+        <input type="text" value={txt} maxLength={7} aria-label="Colour code" onChange={(e) => { setTxt(e.target.value); if (HEX1.test(e.target.value.trim())) setC(full(e.target.value.trim().startsWith("#") ? e.target.value.trim() : `#${e.target.value.trim()}`)); }}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }} autoFocus />
+      </div>
+      <div className="cpop-act">
+        <button type="button" className="btn sm ghost" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn sm primary" disabled={!ok} onClick={save}>{confirm}</button>
+      </div>
+    </div>
+  );
+}
+
 function ColourRow({ label, list, onChange }: { label: string; list: string[]; onChange: (l: string[]) => void }) {
   const [txt, setTxt] = useState("");
+  const [pop, setPop] = useState<number | "add" | null>(null);
   const add = (c: string) => { const h = full(c); if (!list.includes(h)) onChange([...list, h]); };
+  const typed = () => { if (HEX1.test(txt.trim())) { add(txt.trim().startsWith("#") ? txt.trim() : `#${txt.trim()}`); setTxt(""); } };
   return (
     <div className="dpal-row">
       <span className="dpal-l">{label}</span>
       <div className="dpal-swatches">
         {list.map((c, i) => (
-          <span key={c} className="dpal-chip">
-            <label className="dpal-sw" style={{ background: c }} title="Change colour">
-              <input type="color" value={full(c)} aria-label={`${label} colour ${i + 1}`} onChange={(e) => onChange(list.map((x, j) => (j === i ? e.target.value.toUpperCase() : x)))} />
-            </label>
+          <span key={c} className="dpal-chip cpop-wrap">
+            <button type="button" className="dpal-sw" style={{ background: c }} title="Change colour" aria-label={`Change ${label.toLowerCase()} colour ${c}`} onClick={() => setPop(i)} />
             <span>{c}</span>
             <button type="button" aria-label={`Remove ${c}`} onClick={() => onChange(list.filter((_, j) => j !== i))}><Icon.close /></button>
+            {pop === i && <ColourPop start={c} title={`Change ${label.toLowerCase()} colour`} confirm="Save"
+              onDone={(v) => onChange(list.map((x, j) => (j === i ? v : x)).filter((x, j, a) => a.indexOf(x) === j))} onClose={() => setPop(null)} />}
           </span>
         ))}
-        <span className="dpal-add">
-          <label className="dpal-sw add" title={`Pick a ${label.toLowerCase()} colour`}>
-            <Icon.plus /><input type="color" aria-label={`Pick a ${label.toLowerCase()} colour`} value="#6037D7" onChange={(e) => add(e.target.value)} />
-          </label>
+        <span className="dpal-add cpop-wrap">
+          <button type="button" className="dpal-sw add" title={`Pick a ${label.toLowerCase()} colour`} aria-label={`Pick a ${label.toLowerCase()} colour`} onClick={() => setPop("add")}><Icon.plus /></button>
           <input type="text" value={txt} placeholder="Hex code" aria-label={`Type a ${label.toLowerCase()} colour code`} maxLength={7}
-            onChange={(e) => setTxt(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (/^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.test(txt.trim())) { add(txt.trim().startsWith("#") ? txt.trim() : `#${txt.trim()}`); setTxt(""); } } }}
-            onBlur={() => { if (/^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.test(txt.trim())) { add(txt.trim().startsWith("#") ? txt.trim() : `#${txt.trim()}`); setTxt(""); } }} />
+            onChange={(e) => setTxt(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); typed(); } }} onBlur={typed} />
+          {pop === "add" && <ColourPop start="#6037D7" title={`Add a ${label.toLowerCase()} colour`} confirm="Add colour" onDone={add} onClose={() => setPop(null)} />}
         </span>
+        {list.length > 1 && <button type="button" className="linkbtn dpal-clear" onClick={() => onChange([])}>Clear {label.toLowerCase()}</button>}
       </div>
     </div>
   );

@@ -1038,3 +1038,16 @@ dd .playnote { margin-top: 6px; display: inline-flex; }
 .more-menu button:hover { background: var(--accent-soft); }
 .more-menu .danger { color: var(--bad, #c0392b); }
 .brief-layout { grid-template-columns: minmax(0, 1fr); max-width: 920px; }
+
+/* colour picker popover: saves only on confirm */
+.cpop-wrap { position: relative; }
+button.dpal-sw { border: 0; padding: 0; cursor: pointer; }
+.cpop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; width: 236px; padding: 12px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 14px 34px -14px rgba(20, 24, 40, .45); }
+.cpop-row { display: flex; gap: 8px; align-items: center; }
+.cpop-sw { position: relative; width: 44px; height: 44px; flex: none; border-radius: 12px; border: 1px solid var(--line-2); cursor: pointer; overflow: hidden; }
+.cpop-sw input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.cpop-row input[type=text] { flex: 1; min-width: 0; height: 38px; font: 600 13px var(--font); text-transform: uppercase; }
+.cpop-act { display: flex; justify-content: flex-end; gap: 6px; }
+.dpal-clear { align-self: center; font-size: 12.5px; margin-left: 4px; }
+.dpal-reset { font-size: 12.5px; align-self: flex-start; }
+.cpop.card { background: var(--s1); backdrop-filter: none; }
