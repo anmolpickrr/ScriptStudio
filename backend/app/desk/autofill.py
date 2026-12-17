@@ -25,7 +25,7 @@ from . import catalog
 log = logging.getLogger(__name__)
 
 # answers that belong to the brand, not to one creative
-BRAND_KEYS = ["logo", "brand_guidelines", "brand_colors", "media_source", "product_media", "pronunciation",
+BRAND_KEYS = ["logo", "brand_guidelines", "brand_colors", "media_source", "pronunciation",
               "language", "language_other", "platforms", "sizes", "custom_size", "file_format", "subtitles",
               "subtitle_language", "subtitle_language_other", "vo_style", "voice", "creative_style",
               "creative_style_other", "cta", "cta_other", "mandatory_text", "design_style", "rules", "approver"]
@@ -36,14 +36,18 @@ def _empty(v) -> bool:
 
 
 def brand_memory(store, index, p: dict) -> dict:
-    """Brand answers from the client's latest other brief that has any, for fields the new brief has and lacks."""
-    keys = {f["key"] for f in catalog.type_fields(p["creative_type"])}
-    for row in index.rows({"client_id": p["client_id"]}, limit=6):
+    """Brand answers from the client's latest SUBMITTED brief, for fields the new brief has.
+    Drafts are never learned from (they hold half-typed and test values), product-specific answers
+    (raw product images) aren't carried over, and every value must be valid for its field."""
+    fields = {f["key"]: f for f in catalog.type_fields(p["creative_type"])}
+    for row in index.rows({"client_id": p["client_id"]}, limit=12):
         if row["id"] == p["id"]:
             continue
         prev = store.get_doc("projects", row["id"]) or {}
+        if prev.get("status") in (None, "draft", "needs_info"):
+            continue
         b = prev.get("brief") or {}
-        got = {k: b[k] for k in BRAND_KEYS if k in keys and not _empty(b.get(k))}
+        got = {k: b[k] for k in BRAND_KEYS if k in fields and catalog.valid_value(fields[k], b.get(k))}
         if got:
             return got
     return {}
@@ -170,3 +174,22 @@ def merge(brief: dict, found: dict, source: str, prefill: dict, keys: Optional[s
             prefill[k] = source
             done.append(k)
     return done
+
+
+def drop_bad_memory(p: dict) -> bool:
+    """Remove values brand memory copied into a draft before the checks above existed (e.g. a web address
+    in the logo or pronunciation field). Only touches fields still exactly as copied ("last brief")."""
+    if p.get("status") not in ("draft", "needs_info"):
+        return False
+    fields = {f["key"]: f for f in catalog.type_fields(p["creative_type"])}
+    pre, brief, changed = dict(p.get("prefill") or {}), dict(p.get("brief") or {}), False
+    for k, src in list(pre.items()):
+        if src != "last brief" or k not in fields:
+            continue
+        if k == "product_media" or not catalog.valid_value(fields[k], brief.get(k)):
+            brief.pop(k, None)
+            pre.pop(k, None)
+            changed = True
+    if changed:
+        p["brief"], p["prefill"] = brief, pre
+    return changed

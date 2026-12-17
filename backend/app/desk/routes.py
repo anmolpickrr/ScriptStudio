@@ -866,6 +866,14 @@ def _collect(pid: str) -> dict:
 @router.get("/projects/{pid}")
 def get_project(pid: str, a: Actor = Depends(actor)):
     p = _collect(pid)
+    if auto.drop_bad_memory(p):  # one-off clean-up of values copied before brand memory was checked
+        with _lock:
+            q = _load(pid)
+            if auto.drop_bad_memory(q):
+                _set_brief(q, q["brief"])
+                q["updated_at"] = utcnow()
+                save_project(q)
+        p = _collect(pid)
     if not _can_see(a, p):
         raise HTTPException(404, "We couldn't find that project. It may have been deleted.")
     v = view(p, a)

@@ -115,7 +115,7 @@ function UrlList({ value, onChange, placeholder }: { value: string[]; onChange: 
     <div className="urllist">
       {rows.map((v, i) => (
         <div className="row" key={i} style={{ flexWrap: "nowrap" }}>
-          <input type="url" value={v} placeholder={placeholder || "https://"} className={v && !/^https?:\/\/\S+\.\S+/.test(v) ? "invalid" : ""}
+          <input type="url" autoComplete="off" value={v} placeholder={placeholder || "https://"} className={v && !/^https?:\/\/\S+\.\S+/.test(v) ? "invalid" : ""}
                  onChange={(e) => { const n = [...rows]; n[i] = e.target.value; onChange(n); }} />
           {rows.length > 1 && <button type="button" className="btn ghost icon sm" aria-label="Remove link" onClick={() => onChange(rows.filter((_, j) => j !== i))}><Icon.trash /></button>}
         </div>
@@ -132,7 +132,7 @@ export function FieldInput({ f, value, onChange }: { f: Field; value: unknown; o
     case "textarea": return <textarea id={id} className="short" style={{ height: Math.min(360, Math.max(0, String(value || "").split("\n").length - 3) * 22 + 96) }} value={(value as string) || ""} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />;
     case "url": {
       const v = (value as string) || "";
-      return <input id={id} type="url" value={v} placeholder={f.placeholder || "https://drive.google.com/…"} className={v && !/^https?:\/\/\S+\.\S+/.test(v) ? "invalid" : ""} onChange={(e) => onChange(e.target.value)} />;
+      return <input id={id} type="url" autoComplete="off" value={v} placeholder={f.placeholder || "https://drive.google.com/…"} className={v && !/^https?:\/\/\S+\.\S+/.test(v) ? "invalid" : ""} onChange={(e) => onChange(e.target.value)} />;
     }
     case "urls": return <UrlList value={(value as string[]) || []} onChange={onChange} placeholder={f.placeholder} />;
     case "number": return <input id={id} type="number" min={f.min} max={f.max} value={value === undefined || value === null ? "" : String(value)} onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} />;
@@ -168,7 +168,7 @@ export function FieldInput({ f, value, onChange }: { f: Field; value: unknown; o
         </div>
       );
     }
-    default: return <input id={id} type="text" value={(value as string) || ""} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />;
+    default: return <input id={id} type="text" autoComplete="off" value={(value as string) || ""} placeholder={f.placeholder} onChange={(e) => onChange(e.target.value)} />;
   }
 }
 

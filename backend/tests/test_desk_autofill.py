@@ -25,6 +25,7 @@ def test_brand_memory_and_link_autofill(c):
     first = ok(call(c, "POST", "/projects", kam, json={"client_id": client["id"], "creative_type": "ai_ugc", "brief": {
         **UGC_BRIEF, "brand_colors": {"primary": ["#1B5E20"]}, "language": "English", "pronunciation": "Doc-tor Vay-da"}}))
     assert not first.get("prefill")  # nothing to remember yet
+    ok(call(c, "POST", f"/projects/{first['id']}/submit", kam))  # only submitted briefs are remembered
 
     # a second brief for the same brand arrives with the brand answers filled and marked
     p = ok(call(c, "POST", "/projects", kam, json={"client_id": client["id"], "creative_type": "static"}))
@@ -104,3 +105,41 @@ def test_quick_llm_gives_up_quietly(monkeypatch):
     t = __import__("time").time()
     assert quick_llm.ask(system="s", user="u", schema=_Points, budget=3) is None
     assert __import__("time").time() - t < 4
+
+
+def test_brand_memory_skips_drafts_and_junk_values(c):
+    _, kam = setup_people(c)
+    client = ok(call(c, "POST", "/clients", kam, json={"name": "Tata"}))
+    junk = {"logo": "tata.cars/", "brand_guidelines": "tata.cars/", "product_media": "https://drive.google.com/raw",
+            "pronunciation": "tata.cars/", "language": "Hinglish"}
+    # a draft with junk is never learned from
+    ok(call(c, "POST", "/projects", kam, json={"client_id": client["id"], "creative_type": "ai_ugc", "brief": {**UGC_BRIEF, **junk}}))
+    p = ok(call(c, "POST", "/projects", kam, json={"client_id": client["id"], "creative_type": "ai_ugc"}))
+    assert not (p.get("prefill") or {}).get("logo") and "language" not in (p.get("prefill") or {})
+    # a submitted brief: valid brand answers carry over; web addresses in the wrong field and product files don't
+    sub = ok(call(c, "POST", "/projects", kam, json={"client_id": client["id"], "creative_type": "ai_ugc",
+                                                     "brief": {**UGC_BRIEF, "language": "Hinglish", "pronunciation": "Taa-taa",
+                                                               "product_media": "https://drive.google.com/raw"}}))
+    ok(call(c, "POST", f"/projects/{sub['id']}/submit", kam))
+    store = __import__("app.store", fromlist=["get_store"]).get_store()
+    doc = store.get_doc("projects", sub["id"])
+    doc["brief"]["brand_guidelines"] = "tata.cars/"
+    store.put_doc("projects", sub["id"], doc)
+    n = ok(call(c, "POST", "/projects", kam, json={"client_id": client["id"], "creative_type": "ai_ugc"}))
+    assert n["brief"].get("language") == "Hinglish" and n["brief"].get("pronunciation") == "Taa-taa"
+    assert "product_media" not in n["prefill"] and "brand_guidelines" not in n["prefill"]
+    # a bare web address doesn't count as a logo link: the field stays on the to-do list
+    d = ok(call(c, "PUT", f"/projects/{n['id']}", kam, json={"brief": {"logo": "tata.cars/"}}))
+    assert any(m["key"] == "logo" for m in d["missing"])
+
+
+def test_old_bad_memory_is_cleaned_from_drafts(c):
+    from app.desk.autofill import drop_bad_memory
+    p = {"status": "draft", "creative_type": "ai_ugc",
+         "brief": {"logo": "tata.cars/", "pronunciation": "tata.cars/", "product_media": "https://drive.google.com/x",
+                   "language": "Hinglish", "brand_guidelines": "tata.cars/"},
+         "prefill": {"logo": "last brief", "pronunciation": "last brief", "product_media": "last brief",
+                     "language": "last brief"}}
+    assert drop_bad_memory(p)
+    assert set(p["brief"]) == {"language", "brand_guidelines"}  # typed by someone (not prefilled): kept
+    assert p["prefill"] == {"language": "last brief"}

@@ -11,6 +11,8 @@ palette ({primary: [hex], secondary: [hex]}), url, urls (list of links), select,
 """
 from __future__ import annotations
 
+import re
+
 # Which formats each platform takes. A type then narrows the platforms (and a package can add one, e.g. YouTube for
 # the Studio Cut), and the format list follows the chosen platform, so the two can never disagree.
 PLATFORM_FORMATS = {
@@ -256,12 +258,30 @@ def _empty(v) -> bool:
     return False
 
 
+LINK = re.compile(r"^https?://[^\s/]+\.[^\s]+$", re.I)
+BARE_SITE = re.compile(r"^(https?://)?(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+/?$", re.I)
+
+
+def valid_value(fd: dict, v) -> bool:
+    """Whether an answer is usable for this field: link fields need a full http(s) link, and a text answer
+    that is only a web address (e.g. "tata.cars/" in the pronunciation field) isn't an answer."""
+    if _empty(v):
+        return False
+    if fd["type"] == "url":
+        return isinstance(v, str) and bool(LINK.match(v.strip()))
+    if fd["type"] == "urls":
+        return isinstance(v, list) and any(isinstance(x, str) and LINK.match(x.strip()) for x in v)
+    if fd["type"] in ("text", "textarea") and isinstance(v, str):
+        return not BARE_SITE.match(v.strip())
+    return True
+
+
 def _filled(fd: dict, brief: dict) -> bool:
     if fd["type"] == "toggle":
         return brief.get(fd["key"]) is not None
     if fd.get("audio") and brief.get(fd["key"] + "_audio"):
         return True  # a voice note counts as an answer
-    return not _empty(brief.get(fd["key"]))
+    return valid_value(fd, brief.get(fd["key"]))
 
 
 def missing_fields(ctype: str, brief: dict) -> list[dict]:
