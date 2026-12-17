@@ -298,10 +298,22 @@ export function BriefForm({ cat: _cat, t, tier = "", brief, onChange: setBrief, 
   const last = steps.length;  // the review comes after the last step
   const go = (i: number) => { setStep(i); top.current?.scrollIntoView({ behavior: "smooth", block: "start" }); };
   const cur = steps[Math.min(step, last - 1)];
+  // the step panel fills the rest of the screen (the page itself doesn't scroll); only a very short
+  // window scrolls inside the panel, with Back / Next always visible
+  const fitEl = useRef<HTMLElement | null>(null);
+  const fit = (el: HTMLElement | null) => { fitEl.current = el; size(); requestAnimationFrame(size); setTimeout(size, 250); };
+  const size = () => {
+    const el = fitEl.current; if (!el) return;
+    if (window.innerWidth <= 960) { el.style.maxHeight = ""; return; }
+    const r = el.getBoundingClientRect();
+    const below = document.documentElement.scrollHeight - (r.bottom + window.scrollY);  // page padding under the panel
+    el.style.maxHeight = `${Math.max(320, window.innerHeight - (r.top + window.scrollY) - below)}px`;
+  };
+  useEffect(() => { window.addEventListener("resize", size); return () => window.removeEventListener("resize", size); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const field = (f: Field) => {
     const miss = f.required && missing.includes(f);
     return (
-      <div key={f.key} id={`w-${f.key}`} className={`field ${["textarea", "urls", "multi", "checklist", "palette"].includes(f.type) || f.audio || (f.type === "select" && f.options!.length <= 6 && f.options!.join("").length > 40) ? "wide" : ""}`}>
+      <div key={f.key} id={`w-${f.key}`} className={`field ${["textarea", "urls", "multi", "checklist", "palette"].includes(f.type) ? "wide" : (f.options || []).join("").length > 44 ? "span2" : ""}`}>
         <label className="label" htmlFor={`f-${f.key}`} id={`l-${f.key}`}>
           {f.label}{f.required ? <span className="req" aria-label="required">*</span> : <em>optional</em>}
           {f.asset && <span className="asset-tag">From client</span>}
@@ -333,7 +345,7 @@ export function BriefForm({ cat: _cat, t, tier = "", brief, onChange: setBrief, 
         </nav>
 
         {step < last ? (
-          <section className="card brief-sec bstep" key={cur.id}>
+          <section className="card brief-sec bstep fit" key={cur.id} ref={fit}>
             <div className="bstep-head"><h2>{cur.title}</h2><p className="hint">{cur.desc}</p></div>
             {cur.id === "product" && onAutofill && <LinkFill brief={brief} onChange={onChange} onAutofill={onAutofill} />}
             {cur.filled.length > 0 && (

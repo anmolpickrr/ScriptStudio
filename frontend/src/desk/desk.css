@@ -1051,3 +1051,36 @@ button.dpal-sw { border: 0; padding: 0; cursor: pointer; }
 .dpal-clear { align-self: center; font-size: 12.5px; margin-left: 4px; }
 .dpal-reset { font-size: 12.5px; align-self: flex-start; }
 .cpop.card { background: var(--s1); backdrop-filter: none; }
+
+/* ---- Brief steps fit one screen: full width, two columns, compact ---- */
+.brief-layout { max-width: none; }
+.phead { max-width: none; }
+.bstep.fit { display: flex; flex-direction: column; overflow: auto; padding-bottom: 0; }
+.bstep.fit .bstep-nav { position: sticky; bottom: 0; margin-top: auto; padding: 10px 0 12px; background: var(--s1); z-index: 2; }
+.bstep .brief-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 28px; align-items: start; }
+.bstep .field { margin-bottom: 10px; }
+.bstep .field .label { margin-bottom: 6px; }
+.bstep .field .hint { margin: 4px 0 0; }
+.bstep .dchoice button, .bstep .dchoice .chk { padding-top: 7px; padding-bottom: 7px; }
+.bstep textarea.short { height: 84px !important; min-height: 64px; }
+.bstep-head { margin-bottom: 8px; }
+@media (max-width: 960px) { .bstep .brief-grid { grid-template-columns: 1fr; } .bstep.fit { max-height: none !important; overflow: visible; } }
+/* compact draft header + inline voice-note controls */
+.phead { margin: 0 0 12px; }
+.phead h1 { font-size: 22px; line-height: 1.2; }
+.phead-meta { margin-top: 4px; }
+.back + .phead, .link-arrow.back { margin-bottom: 4px; }
+.bstep-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.bstep-head .hint { margin: 0; }
+.bstep .field:has(> .voicenote) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; }
+.bstep .field:has(> .voicenote) > .label, .bstep .field:has(> .voicenote) > .hint { grid-column: 1 / -1; }
+.bstep .field > .voicenote { margin: 0; }
+@media (min-width: 1200px) {
+  .bstep .brief-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bstep .brief-grid .field.span2 { grid-column: span 2; }
+}
+.bstep .field.multi-row .hint { display: none; }
+.bstep .field:has(> .voicenote) { display: block; }
+.bstep .field > .voicenote { margin-top: 6px; }
+.bstep .field:has(> .voicenote) > .hint, .bstep .field.wide:has(input[type=checkbox]) > .hint { display: none; }
+.app.desk.has-side main.content:has(.bstep.fit), .app.desk main.content:has(.bstep.fit) { padding-bottom: 14px; }
